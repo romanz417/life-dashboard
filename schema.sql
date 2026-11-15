@@ -403,3 +403,23 @@ create table if not exists tech_fixes (
 );
 alter table tech_fixes enable row level security;
 create policy "own tech fixes" on tech_fixes for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- Talents: prodigy videos, talent news (ages 4-15) and upcoming competitions (filled each morning by the talent scout)
+create table if not exists talent_feed (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users(id) default auth.uid(),
+  area_id uuid references areas(id) on delete cascade,
+  kind text not null check (kind in ('video', 'news', 'competition')),
+  auto boolean not null default false,
+  status text not null default 'new' check (status in ('new', 'saved', 'done')),
+  dismissed boolean not null default false,
+  category text, title text not null, url text not null, summary text, why text,
+  channel text, video_id text, duration text, outlet text, published_on date,
+  ages text, country text, location text, format text, deadline date, event_on date,
+  cost text, prize text, register_steps text, tags text[], note text, source text,
+  created_at timestamptz default now(), updated_at timestamptz default now()
+);
+create unique index if not exists talent_feed_user_url_idx on talent_feed(user_id, url);
+create index if not exists talent_feed_user_kind_idx on talent_feed(user_id, kind, created_at desc);
+alter table talent_feed enable row level security;
+create policy "own talent feed" on talent_feed for all using (user_id = auth.uid()) with check (user_id = auth.uid());
