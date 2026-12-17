@@ -176,15 +176,19 @@ function analyse(sym) {
   if (!box) return { ...a, state:'nobox' };
   if (!box.done) return { ...a, state:'forming' };
   const after = candles(sym, 300).filter(c => c.epoch >= box.end);
-  let side = null, sig = -1;
+  let side = null, armed = true; const sigs = [];
   for (let i = 0; i < after.length; i++) {
     const c = after[i]; if (c.epoch + 300 > now) break;   // closed candles only
     const out = c.close > box.high ? 'BUY' : c.close < box.low ? 'SELL' : null;
-    if (S.set.mode === 'Breakout') { if (out) { side = out; sig = i; break; } continue; }
-    if (!out) { side = null; continue; }                    // closed back inside: breakout cancelled
-    if (side !== out) { side = out; continue; }             // first close outside is the break
-    if (side === 'BUY' ? c.low <= box.high : c.high >= box.low) { sig = i; break; }   // retest, then close beyond
+    if (!out) { side = null; armed = true; continue; }      // closed back inside: ready for a fresh breakout
+    if (side !== out) { side = out; armed = true; if (S.set.mode !== 'Breakout') continue; }   // first close outside is the break
+    if (!armed) continue;
+    if (S.set.mode === 'Breakout' || (side === 'BUY' ? c.low <= box.high : c.high >= box.low)) { sigs.push({ i, side }); armed = false; }   // or retest, then close beyond
   }
+  // the latest signal that agrees with both biases, otherwise the latest one (shown as ignored)
+  const agrees = x => h1 === h4 && h1 === (x.side === 'BUY' ? 'bullish' : 'bearish');
+  const pick = [...sigs].reverse().find(agrees) || sigs[sigs.length - 1], sig = pick ? pick.i : -1;
+  if (pick) side = pick.side;
   if (sig < 0) return { ...a, side, state: side ? 'retest' : 'waiting' };
   const next = after[sig + 1], entry = next ? next.open : after[sig].close, height = box.high - box.low, dirn = side === 'BUY' ? 1 : -1;
   const stop = side === 'BUY' ? box.low - S.set.buf : box.high + S.set.buf;
@@ -194,7 +198,7 @@ function analyse(sym) {
   Object.assign(a, { side, entry, stop, tp1, tp2, dist, money, size:(money / dist).toFixed(dist > 1000 ? 4 : 2), rr:+(((tp2 - entry) * dirn) / dist).toFixed(2), time:after[sig].epoch + 300 });
   const agree = side === 'BUY' ? 'bullish' : 'bearish';
   a.biasOk = h1 === agree && h4 === agree;
-  a.state = hit(sym, side, stop, tp2, a.time) || (!a.biasOk ? 'filtered' : Date.now() / 1000 - a.time > 900 ? 'late' : 'ready');
+  a.state = !a.biasOk ? 'filtered' : hit(sym, side, stop, tp2, a.time) || (Date.now() / 1000 - a.time > 900 ? 'late' : 'ready');
   a.id = `${sym}|${a.time}|${side}`;
   return a;
 }
