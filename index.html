@@ -136,6 +136,20 @@
   .acard.add .addrow { margin-top:4px; }
   .acard.add .switch { min-height:36px; font-size:.84rem; color:var(--muted); }
 
+  /* ---- Home: Trading Companion tile ---- */
+  .tcomp { --c:#D4AF37; grid-column:1 / -1; position:relative; overflow:hidden; isolation:isolate; display:flex; flex-wrap:wrap; align-items:center; gap:22px 30px; padding:28px 30px 32px; border-radius:26px; color:inherit; text-decoration:none; border:1px solid rgba(212,175,55,.42);
+    background:radial-gradient(520px 300px at 100% 0%, rgba(212,175,55,.2), transparent 70%), radial-gradient(420px 260px at 0% 100%, rgba(91,141,239,.13), transparent 70%), linear-gradient(160deg, var(--deep2), var(--deep) 75%);
+    box-shadow:0 18px 44px rgba(0,0,0,.4); transition:transform .25s ease, border-color .25s ease, box-shadow .25s ease; }
+  .tcomp:hover { transform:translateY(-4px); border-color:rgba(243,222,152,.7); box-shadow:0 30px 60px rgba(0,0,0,.55); }
+  .tc-candles { position:absolute; right:0; bottom:6px; width:62%; height:100%; z-index:-1; opacity:.16; pointer-events:none; color:#D4AF37; }
+  .tc-head { display:flex; align-items:center; gap:18px; flex:1 1 320px; min-width:0; }
+  .tc-ic { flex:none; display:inline-flex; align-items:center; justify-content:center; width:66px; height:66px; border-radius:21px; background:var(--goldgrad); color:#17130A; box-shadow:0 12px 30px rgba(212,175,55,.35); }
+  .tc-head h4 { margin:4px 0 4px; font-family:var(--serif); font-size:2.3rem; font-weight:700; line-height:1.02; }
+  .tc-head p { margin:0; color:var(--muted); font-size:.9rem; }
+  .tc-go { flex:none; display:inline-flex; align-items:center; justify-content:center; width:46px; height:46px; border-radius:50%; border:1px solid var(--line); color:var(--gold-hi); }
+  .tcomp:hover .tc-go { background:var(--goldgrad); color:#17130A; border-color:transparent; }
+  @media (max-width:640px) { .tcomp { padding:22px 18px 26px; } .tc-head h4 { font-size:1.85rem; } .tc-ic { width:54px; height:54px; border-radius:17px; } .tc-go { display:none; } }
+
   /* ---- Photo life-area cards ---- */
   .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
   .glass { background:rgba(var(--bgc),.42); border:1px solid rgba(var(--fg),.16); backdrop-filter:blur(12px) saturate(1.3); -webkit-backdrop-filter:blur(12px) saturate(1.3); }
@@ -1493,6 +1507,7 @@
     <section id="view-area" hidden></section>
     <section id="view-today" hidden></section>
     <section id="view-progress" hidden></section>
+    <section id="view-companion" hidden></section>
   </main>
 </div>
 
@@ -2439,17 +2454,18 @@ function financeAlerts(a) {
 function route() {
   const h = location.hash.replace(/^#\/?/, '');
   if (h.startsWith('area/')) { const [, id, sub] = h.split('/'); return { view: 'area', id, sub: sub || 'overview' }; }
-  if (h === 'today' || h === 'progress') return { view: h };
+  if (h === 'today' || h === 'progress' || h === 'companion') return { view: h };
   return { view: 'home' };
 }
 function render(animate = false) {
   const r = route();
-  ['home', 'area', 'today', 'progress'].forEach(v => $('#view-' + v).hidden = v !== r.view);
-  document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.view === (r.view === 'area' ? 'home' : r.view)));
+  ['home', 'area', 'today', 'progress', 'companion'].forEach(v => $('#view-' + v).hidden = v !== r.view);
+  document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.view === (r.view === 'area' || r.view === 'companion' ? 'home' : r.view)));
   if (r.view === 'home') renderHome(animate);
   if (r.view === 'area') renderArea(r.id, animate, r.sub);
   if (r.view === 'today') renderToday();
   if (r.view === 'progress') renderProgress();
+  if (r.view === 'companion') renderCompanion(animate);
   lastRoute = r.view === 'area' ? 'area:' + r.id : r.view;
 }
 let lastRoute = '';
@@ -2547,6 +2563,24 @@ async function resizeImage(file, max = 1800) {
     if (c && !(e.relatedTarget && c.contains(e.relatedTarget))) { c.style.setProperty('--rx', '0deg'); c.style.setProperty('--ry', '0deg'); }
   });
 })();
+// Trading Companion: its own tile on the home page and its own page
+function companionTile(animate) {
+  const candles = [[40,120,60],[90,95,70],[140,110,45],[190,70,66],[240,88,50],[290,52,72],[340,66,44],[390,30,70]]
+    .map(([x, y, h]) => `<path d="M${x} ${y - 18}v${h + 36}" stroke="currentColor" stroke-width="2"/><rect x="${x - 11}" y="${y}" width="22" height="${h}" rx="3" fill="currentColor"/>`).join('');
+  return `<a class="tcomp${animate ? ' rise' : ''}" href="#companion" style="--i:0" aria-label="Open Trading Companion">
+    <svg class="tc-candles" viewBox="0 0 430 200" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">${candles}</svg>
+    <div class="tc-head"><span class="tc-ic" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 3v3M7 16v5M17 3v5M17 18v3"/><rect x="4" y="6" width="6" height="10" rx="1"/><rect x="14" y="8" width="6" height="10" rx="1"/></svg></span>
+      <div><div class="eyebrow">Your trading partner</div><h4>Trading Companion</h4><p>A new space, ready to be built.</p></div></div>
+    <span class="tc-go" aria-hidden="true">&rarr;</span>
+    <span class="kente" aria-hidden="true"></span>
+  </a>`;
+}
+function renderCompanion(animate) {
+  $('#view-companion').innerHTML = `<a class="back" href="#home">&larr; All areas</a>
+    <section class="hero${animate ? ' rise' : ''}"><div><div class="eyebrow">Your trading partner</div>
+      <h2><span class="shine">Trading Companion</span></h2>
+      <p class="hero-quote">This space is ready. Its tools are coming next.</p></div></section>`;
+}
 function renderHome(animate) {
   const o = overall(), bal = o.bal.toFixed(1), rz = animate ? ' rise' : '';
   let html = `<section class="hero${rz}">
@@ -2565,6 +2599,7 @@ function renderHome(animate) {
     </section>
     <div class="sec-head"><div><div class="eyebrow">Maisha yako &middot; Your life</div><h3>Your life areas</h3></div><p>${['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'][state.areas.length] || state.areas.length} parts of one life. Open any area for its tasks, progress, notes and guidance.</p></div>
     <div class="areas">`;
+  html += companionTile(animate);
   state.areas.forEach((a, i) => { html += areaCard(a, i, animate); });
   const sugg = ['Business', 'Family', 'Side hustle', 'Travel', 'Giving'].filter(n => !state.areas.some(a => a.name.toLowerCase() === n.toLowerCase())).slice(0, 4);
   const oddSingles = state.areas.filter(a => !a.active).length % 2 === 1;   // on phones, fill the empty half-row
