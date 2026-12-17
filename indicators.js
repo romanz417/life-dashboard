@@ -32,9 +32,7 @@ const TB = (() => {
   };
 
   const LIST = [
-    { id:'kim', group:'My toolbox', name:'Kim Box v5' },
     { id:'ema2150', group:'Trend', name:'EMA 21 / 50', run:emaPair(21, 50) },
-    { id:'ema1020', group:'My toolbox', name:'EMA 10 / 20 on highs', run:emaPair(10, 20, true) },
     { id:'sma200', group:'Trend', name:'SMA 200', run:c => { const s = sma(closes(c), 200), v = last(s); return { lines:[line(c, s, VIO, 'SMA 200')], read:v == null ? say(0, 'Needs 200 candles') : say(last(c).close > v ? 1 : -1, `Price is ${last(c).close > v ? 'above' : 'below'} it`) }; } },
     { id:'bb', group:'Volatility', name:'Bollinger Bands 20, 2', run:c => {
       const v = closes(c), m = sma(v, 20), sd = v.map((_, i) => m[i] == null ? null : Math.sqrt(v.slice(i - 19, i + 1).reduce((a, x) => a + (x - m[i]) ** 2, 0) / 20));
@@ -55,27 +53,7 @@ const TB = (() => {
       const tr = c.map((x, i) => i ? Math.max(x.high - x.low, Math.abs(x.high - c[i - 1].close), Math.abs(x.low - c[i - 1].close)) : x.high - x.low), a = rma(tr, 14);
       return { lines:[line(c, a, WHITE, 'ATR', 'atr')], read:say(0, last(a) == null ? 'Not enough candles' : `Average candle range ${px(last(a))}`) };
     } },
-    { id:'fractals', group:'My toolbox', name:'EMA 50 + Williams Fractals (5)', run:c => {
-      const e = ema(closes(c), 50), s = swings(c, 5), up = last(c).close > last(e);
-      const marks = s.hi.map(i => ({ epoch:c[i].epoch, up:false, color:DN, text:'' })).concat(s.lo.map(i => ({ epoch:c[i].epoch, up:true, color:UP, text:'' })));
-      return { lines:[line(c, e, up ? UP : DN, 'EMA 50')], marks, read:say(up ? 1 : -1, `Price is ${up ? 'above' : 'below'} EMA 50`) };
-    } },
-    { id:'inside', group:'My toolbox', name:'Inside bar breakout', run:(c, px) => {
-      const marks = []; let box = null, open = null;
-      for (let i = 1; i < c.length; i++) {
-        const m = c[i - 1], x = c[i];
-        if (open && (x.close > open.high || x.close < open.low)) { marks.push(x.close > open.high ? buy(x, 'IB') : sell(x, 'IB')); open = null; }
-        if (x.high < m.high && x.low > m.low) open = box = { high:m.high, low:m.low, size:x.high - x.low };
-      }
-      const levels = open ? [{ price:open.high, color:WHITE, title:'Mother high' }, { price:open.low, color:WHITE, title:'Mother low' }] : [];
-      return { marks, levels, read:open ? say(0, `Waiting for a close outside ${px(open.low)} – ${px(open.high)}`) : lastSignal(c, marks, 'No inside bar yet') };
-    } },
-    { id:'sweep', group:'My toolbox', name:'Liquidity sweep + reclaim (Tom Camp)', run:c => {
-      const marks = [];
-      for (let i = 1; i < c.length; i++) { const p = c[i - 1], x = c[i]; if (x.low < p.low && x.close > p.open && x.close > x.open) marks.push(buy(x, 'Sweep')); else if (x.high > p.high && x.close < p.open && x.close < x.open) marks.push(sell(x, 'Sweep')); }
-      return { marks, read:lastSignal(c, marks, 'No sweep found') };
-    } },
-    { id:'crt', group:'My toolbox', name:'Candle Range Theory (C1, C2)', run:c => {
+    { id:'crt', group:'Smart money', name:'Candle Range Theory (C1, C2)', run:c => {
       const marks = [];
       for (let i = 1; i < c.length; i++) { const a = c[i - 1], x = c[i]; if (x.close <= a.high && x.close >= a.low) { if (x.low < a.low && x.high <= a.high) marks.push(buy(x, 'CRT')); else if (x.high > a.high && x.low >= a.low) marks.push(sell(x, 'CRT')); } }
       return { marks, read:lastSignal(c, marks, 'No CRT found') };
@@ -101,5 +79,5 @@ const TB = (() => {
       return { levels:live.flatMap(o => [o.high, o.low].map((price, j) => ({ price, color:o.dir > 0 ? BLUE : VIO, title:j ? '' : `${o.dir > 0 ? 'Demand' : 'Supply'} OB` }))), read:say(0, live.length ? live.map(o => `${o.dir > 0 ? 'Demand' : 'Supply'} ${px(o.low)} – ${px(o.high)}`).join(', ') : 'No unbroken block') };
     } }
   ];
-  return { LIST };
+  return { LIST:[...MINE.LIST, ...LIST] };
 })();
