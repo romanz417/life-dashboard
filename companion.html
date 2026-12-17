@@ -41,7 +41,17 @@
   .split button { position:sticky; top:42vh; display:block; width:14px; height:46px; margin-top:40px; padding:0; border-radius:7px; border-color:var(--gold); background:var(--card2); color:var(--gold); font-size:12px; line-height:1; cursor:pointer; z-index:2; }
   body.resizing { cursor:col-resize; user-select:none; }
   .chartbox { min-width:0; margin-top:12px; }
-  .chartbox svg.chart { margin-top:0; }
+  .tv { position:relative; height:clamp(320px, 62vh, 640px); border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#111217; }
+  .tv .plot { position:absolute; inset:0; }
+  .tv .legend { position:absolute; left:10px; top:8px; right:80px; z-index:3; pointer-events:none; font:12px var(--mono); color:var(--mu); line-height:1.5; }
+  .tv .legend b { color:var(--tx); font-weight:600; }
+  .tv .boxmark { position:absolute; z-index:2; pointer-events:none; background:rgba(212,175,55,.10); border:1px dashed var(--gold); }
+  .tv .now { position:absolute; right:74px; bottom:34px; z-index:3; font-size:11px; padding:3px 10px; }
+  .tv .msg0 { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; z-index:4; color:var(--mu); pointer-events:none; text-align:center; padding:20px; }
+  .assets { max-height:60vh; overflow-y:auto; margin-top:10px; }
+  .assets h3 { margin:14px 0 4px; font-size:11px; letter-spacing:.1em; color:var(--gold); text-transform:uppercase; }
+  .assets .it { display:flex; gap:8px; padding:4px 0; border-bottom:1px solid var(--line); }
+  .assets .it button:first-child { flex:1; text-align:left; border:0; background:none; }
   @media (min-width:721px) { body.nonav .layout { grid-template-columns:0 14px minmax(0,1fr); } body.nonav nav { display:none; } body.nonav main { grid-column:3; } body.nonav .split.l { grid-column:2; } }
   @media (min-width:1101px) { body.noask .cols { grid-template-columns:minmax(0,1fr) 14px; } body.noask .cols > aside { display:none; } }
   .stack { display:flex; flex-direction:column; gap:14px; min-width:0; }
@@ -57,8 +67,6 @@
   .bar { height:6px; border-radius:9px; background:var(--line); overflow:hidden; margin:4px 0 8px; } .bar i { display:block; height:100%; background:var(--gold); }
   .scroll { overflow-x:auto; }
   table { width:100%; border-collapse:collapse; } th { color:var(--mu); font-weight:500; font-size:12px; text-align:left; } th, td { padding:9px 8px 9px 0; border-bottom:1px solid var(--line); }
-  svg.chart { display:block; width:100%; height:auto; background:#111217; border-radius:10px; margin-top:12px; }
-  svg.chart .hit { cursor:pointer; }
   .chat { display:flex; flex-direction:column; gap:10px; }
   .msgs { display:flex; flex-direction:column; gap:10px; max-height:430px; overflow-y:auto; }
   .msg { background:var(--card2); border-radius:12px; padding:9px 12px; max-width:94%; }
@@ -101,6 +109,8 @@
 </div>
 <div id="toast" role="status" hidden></div>
 <dialog id="dlg"></dialog>
+<script src="lightweight-charts.js"></script>
+<script src="indicators.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
@@ -111,11 +121,14 @@ const START = { set: { ...DEF }, exec:'Alert, I decide', killed:false, log: [] }
 let S = JSON.parse(JSON.stringify(START));
 try { const v = JSON.parse(localStorage.getItem('lh-companion-live')); if (v) { S = Object.assign(S, v); S.set = { ...DEF, ...v.set }; } } catch (_) {}
 const save = () => { try { localStorage.setItem('lh-companion-live', JSON.stringify(S)); } catch (_) {} };
-const UI = { sym:'GER40', tf:'M5', sel:null, period:'All time' };
+const UI = { sym:S.sym || 'GER40', tf:S.tfv || 'M5', sel:null, period:'All time' };
 const CHAT = { dash:[], huddle:[] };
 
 // ---- Deriv public market data (no account, no token) ----
-const SYMS = { 'GER40':'OTC_GDAXI', 'HK50':'OTC_HSI', 'BTC/USD':'cryBTCUSD', 'XAU/USD':'frxXAUUSD', 'Volatility 75':'R_75' };
+const BASE = { 'GER40':'OTC_GDAXI', 'HK50':'OTC_HSI', 'BTC/USD':'cryBTCUSD', 'XAU/USD':'frxXAUUSD', 'Volatility 75':'R_75' };
+const SYMS = { ...BASE, ...(S.codes || {}) };       // name shown on screen -> Deriv symbol code
+const INFO = {};                                    // name -> { market, dec, open } from Deriv
+const watch = () => S.watch || (S.watch = Object.keys(BASE));
 const GRAN = { M1:60, M5:300, M15:900, M30:1800, H1:3600, H4:14400 };
 const DATA = {}, REQ = {};   // DATA[key] = { c:[candles], dec, at, live, err }
 let ws, nextId = 1, up = false, retry = 1000;
@@ -123,6 +136,7 @@ const key = (sym, g) => sym + '|' + g;
 function ask(sym, g, subscribe) {
   if (!ws || ws.readyState !== 1) return;
   const id = nextId++; REQ[id] = { sym, g, sub:subscribe };
+  if (!SYMS[sym]) return;
   ws.send(JSON.stringify({ ticks_history:SYMS[sym], style:'candles', granularity:g, count: subscribe ? 2 : (g === 300 || g === 60 ? 1500 : 300), end:'latest', adjust_start_time:1, req_id:id, ...(subscribe ? { subscribe:1 } : {}) }));
 }
 const WANTED = new Set();
@@ -131,17 +145,47 @@ function need(sym, g) {
   WANTED.add(k); ask(sym, g, false);
 }
 function needAll(sym) { [300, 3600, 14400, GRAN[UI.tf]].forEach(g => need(sym, g)); }
+function listSymbols(list) {
+  const alias = Object.fromEntries(Object.entries(BASE).map(([n, c]) => [c, n]));
+  list.forEach(x => {
+    const code = x.underlying_symbol, name = alias[code] || String(x.underlying_symbol_name).replace(/ Index$/, '');
+    SYMS[name] = code;
+    INFO[name] = { market:String(x.market).replace(/_/g, ' '), dec:Math.max(0, Math.round(-Math.log10(x.pip_size || 0.01))), open:!!x.exchange_is_open };
+  });
+  if ($('#dlg').open) drawAssets();
+  soon();
+}
+// scroll left on the chart to load older candles
+function older(sym, g) {
+  const d = DATA[key(sym, g)];
+  if (!d || !d.c.length || d.loading || d.more === false || !ws || ws.readyState !== 1) return;
+  d.loading = true; const id = nextId++; REQ[id] = { sym, g, older:true };
+  ws.send(JSON.stringify({ ticks_history:SYMS[sym], style:'candles', granularity:g, count:1000, end:String(d.c[0].epoch - 1), req_id:id }));
+  setTimeout(() => d.loading = false, 8000);
+}
+// stop streaming assets you are no longer looking at
+function prune() {
+  const keep = new Set([UI.sym, ...watch(), ...S.log.filter(l => !l.result).map(l => l.sym)]);
+  [...WANTED].forEach(k => { const sym = k.split('|')[0]; if (keep.has(sym)) return; const d = DATA[k]; if (d && d.subId && ws.readyState === 1) ws.send(JSON.stringify({ forget:d.subId })); WANTED.delete(k); delete DATA[k]; });
+}
 function connect() {
   ws = new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public');
-  ws.onopen = () => { up = true; retry = 1000; WANTED.forEach(k => { const [sym, g] = k.split('|'); ask(sym, +g, false); }); soon(); };
+  ws.onopen = () => { up = true; retry = 1000; ws.send(JSON.stringify({ active_symbols:'brief' })); WANTED.forEach(k => { const [sym, g] = k.split('|'); ask(sym, +g, false); }); soon(); };
   ws.onclose = () => { up = false; Object.values(DATA).forEach(d => d.live = false); soon(); setTimeout(connect, retry); retry = Math.min(30000, retry * 2); };
   ws.onmessage = e => {
-    const m = JSON.parse(e.data), r = REQ[m.req_id]; if (!r) return;
+    const m = JSON.parse(e.data);
+    if (m.active_symbols) { listSymbols(m.active_symbols); return; }
+    const r = REQ[m.req_id]; if (!r || !WANTED.has(key(r.sym, r.g))) return;
     const k = key(r.sym, r.g), d = DATA[k] || (DATA[k] = { c:[], dec:2, at:0, live:false, err:'' });
-    if (m.error) { if (!r.sub) d.err = m.error.message; d.live = false; d.closed = /closed/i.test(m.error.code + m.error.message); }
-    else if (m.msg_type === 'ohlc') { const o = m.ohlc; merge(d, { epoch:+o.open_time, open:+o.open, high:+o.high, low:+o.low, close:+o.close }); d.live = true; d.closed = false; d.at = Date.now(); }
+    if (m.subscription) d.subId = m.subscription.id;
+    if (m.error) { if (r.older) { d.more = false; return; } if (!r.sub) d.err = m.error.message; d.live = false; d.closed = /closed/i.test(m.error.code + m.error.message); }
+    else if (m.msg_type === 'ohlc') { const o = m.ohlc; const bar = { epoch:+o.open_time, open:+o.open, high:+o.high, low:+o.low, close:+o.close }; merge(d, bar); d.live = true; d.closed = false; d.at = Date.now(); tickBar(r.sym, r.g, bar); }
+    else if (m.candles && r.older) {
+      const first = d.c.length ? d.c[0].epoch : Infinity, old = m.candles.map(c => ({ epoch:+c.epoch, open:+c.open, high:+c.high, low:+c.low, close:+c.close })).filter(c => c.epoch < first);
+      d.c = old.concat(d.c); d.more = old.length > 0 && d.c.length < 12000; d.loading = false;
+    }
     else if (m.candles) {
-      d.dec = Math.min(3, m.pip_size ?? 2); d.err = ''; m.candles.forEach(c => merge(d, { epoch:+c.epoch, open:+c.open, high:+c.high, low:+c.low, close:+c.close }));
+      d.dec = Math.min(6, m.pip_size ?? 2); d.err = ''; m.candles.forEach(c => merge(d, { epoch:+c.epoch, open:+c.open, high:+c.high, low:+c.low, close:+c.close }));
       if (!r.sub) ask(r.sym, r.g, true); else { d.live = true; d.closed = false; d.at = Date.now(); }
     }
     soon();
@@ -151,13 +195,13 @@ function merge(d, c) {
   const a = d.c; let i = a.length - 1;
   while (i >= 0 && a[i].epoch > c.epoch) i--;
   if (i >= 0 && a[i].epoch === c.epoch) a[i] = c; else a.splice(i + 1, 0, c);
-  if (a.length > 2000) a.splice(0, a.length - 2000);
+  if (a.length > 12000) a.splice(0, a.length - 12000);
 }
 // markets that were closed are asked again every minute
 setInterval(() => WANTED.forEach(k => { const d = DATA[k]; if (d && !d.live) { const [sym, g] = k.split('|'); ask(sym, +g, false); } }), 60000);
 const candles = (sym, g) => (DATA[key(sym, g)] || {}).c || [];
-const dec = sym => (DATA[key(sym, 300)] || {}).dec ?? 2;
-const px = (v, sym = UI.sym) => v == null ? '—' : v.toLocaleString('en-US', { minimumFractionDigits:dec(sym) > 1 ? 2 : dec(sym), maximumFractionDigits:2 });
+const dec = sym => INFO[sym]?.dec ?? (DATA[key(sym, 300)] || {}).dec ?? 2;
+const px = (v, sym = UI.sym) => v == null ? '—' : v.toLocaleString('en-US', { minimumFractionDigits:dec(sym), maximumFractionDigits:dec(sym) });
 const lastPrice = sym => { const c = candles(sym, 300); return c.length ? c[c.length - 1].close : null; };
 const EAT = 3 * 3600;
 const eat = (epoch, o) => new Date(epoch * 1000).toLocaleString('en-GB', { timeZone:'Africa/Kampala', ...o });
@@ -181,6 +225,9 @@ function findBox(sym) {
   }
   return null;
 }
+// your points buffer is for GER40 and HK50; other assets use 10% of the box unless you set one
+const usesPoints = sym => sym === 'GER40' || sym === 'HK50';
+const bufFor = (sym, box) => S.buf?.[sym] ?? (usesPoints(sym) ? S.set.buf : (box.high - box.low) * .1);
 function analyse(sym) {
   const h1 = bias(sym, 3600), h4 = bias(sym, 14400), box = findBox(sym), price = lastPrice(sym), now = Date.now() / 1000;
   const a = { sym, h1, h4, box, price, state:'loading', side:null };
@@ -203,11 +250,11 @@ function analyse(sym) {
   if (pick) side = pick.side;
   if (sig < 0) return { ...a, side, state: side ? 'retest' : 'waiting' };
   const next = after[sig + 1], entry = next ? next.open : after[sig].close, height = box.high - box.low, dirn = side === 'BUY' ? 1 : -1;
-  const stop = side === 'BUY' ? box.low - S.set.buf : box.high + S.set.buf;
+  const buf = bufFor(sym, box), stop = side === 'BUY' ? box.low - buf : box.high + buf;
   const base = S.set.from === 'Entry' ? entry : (side === 'BUY' ? box.high : box.low);
   const tp1 = base + dirn * height * S.set.tp1 / 100, tp2 = base + dirn * height * S.set.tp2 / 100;
   const dist = Math.abs(entry - stop), money = S.set.balance * S.set.risk / 100;
-  Object.assign(a, { side, entry, stop, tp1, tp2, dist, money, size:(money / dist).toFixed(dist > 1000 ? 4 : 2), rr:+(((tp2 - entry) * dirn) / dist).toFixed(2), time:after[sig].epoch + 300 });
+  Object.assign(a, { side, entry, stop, tp1, tp2, dist, money, size:(money / dist).toLocaleString('en-US', { maximumFractionDigits:money / dist < 1 ? 4 : 2 }), rr:+(((tp2 - entry) * dirn) / dist).toFixed(2), time:after[sig].epoch + 300 });
   const agree = side === 'BUY' ? 'bullish' : 'bearish';
   a.biasOk = h1 === agree && h4 === agree;
   a.state = !a.biasOk ? 'filtered' : hit(sym, side, stop, tp2, a.time) || (Date.now() / 1000 - a.time > 900 ? 'late' : 'ready');
@@ -242,7 +289,8 @@ function explain(a) {
 // Scripted replies built from the live numbers (no chat brain is connected yet)
 function reply(q) {
   const a = analyse(UI.sym), t = q.toLowerCase();
-  if (/size|position|lot/.test(t)) return a.entry ? `Risking ${S.set.risk}% of $${fmt(S.set.balance)} is $${fmt(a.money)}. With a stop ${px(a.dist)} points away that is ${a.size} per point. Check the contract size on your broker before using it.` : 'There is no signal yet, so there is no stop distance to size from.';
+  if (/indicator|analy|rsi|macd|ema|trend|bias|structure|fvg|order block/.test(t)) { const tools = runTools(); return tools.length ? `${UI.sym} ${UI.tf}, closed candles. ` + tools.map(x => `${x.t.name}: ${x.out.read.text}.`).join(' ') : 'No indicators are switched on. Use the Indicators button above the chart.'; }
+  if (/size|position|lot/.test(t)) return a.entry ? `Risking ${S.set.risk}% of $${fmt(S.set.balance)} is $${fmt(a.money)}. With a stop ${px(a.dist)} away, that is ${a.size} per 1.00 price move. Check the contract size on your broker before using it.` : 'There is no signal yet, so there is no stop distance to size from.';
   if (/kim|box/.test(t)) return `Kim Box marks the high and low of the first ${S.set.tf} candle of each session. In ${S.set.mode.toLowerCase()} mode I wait for M5 closes outside it, with H4 and H1 EMA 21/50 agreeing.`;
   if (/wrong|risk|invalid|stop/.test(t)) return a.entry ? `The stop is ${px(a.stop)}, ${S.set.buf} points beyond the far side of the box. An M5 close back inside the box weakens the breakout. I have no news feed yet, so check the calendar yourself.` : 'No trade to invalidate yet. A close back inside the box cancels a breakout.';
   if (/news|headline/.test(t)) return 'No news feed is connected yet. Check an economic calendar before you enter.';
@@ -255,39 +303,158 @@ const sw = (k, label) => `<div class="sw"><span>${label}</span><button role="swi
 const seg = (act, list, cur, off = []) => `<div class="row">${list.map(x => `<button class="${x === cur || (Array.isArray(cur) && cur.includes(x)) ? 'on' : ''}" data-a="${act}" data-v="${x}" ${off.includes(x) ? 'disabled' : ''}>${x}</button>`).join('')}</div>`;
 
 
-// ---- chart (live candles) ----
+// ---- chart (TradingView Lightweight Charts, fed by the live candles) ----
 const chart = (a, ring) => `<div class="chartbox"${ring ? ' data-ring="1"' : ''}></div>`;
-function drawChart(a, ring, W) {
-  const all = candles(UI.sym, GRAN[UI.tf]);
-  if (!all.length) { const d = DATA[key(UI.sym, GRAN[UI.tf])]; return `<p class="mu" style="padding:60px 0;text-align:center">${d && d.err ? esc(d.err) : 'Loading ' + UI.sym + ' candles…'}</p>`; }
-  const H = Math.round(Math.max(280, Math.min(560, innerHeight * .55, W * .62))), R = 86;
-  const c = all.slice(-Math.max(36, Math.floor((W - R - 8) / 8.6))), step = (W - R - 8) / c.length, bw = Math.max(2, Math.min(11, step * .68)), box = a.box && GRAN[UI.tf] <= 1800 ? a.box : null;
-  const levels = a.entry && box ? [[a.tp2,'#5BE3A4','TP2'],[a.tp1,'#5BE3A4','TP1'],[a.entry,'#EDEBE4','Entry'],[a.stop,'#FF6B6B','Stop']] : [];
-  const vals = c.flatMap(x => [x.high, x.low]).concat(levels.map(l => l[0]), box ? [box.high, box.low] : []);
-  const hi = Math.max(...vals), lo = Math.min(...vals), Y = v => 14 + (hi - v) / ((hi - lo) || 1) * (H - 46), X = i => 8 + step / 2 + i * step, end = W - R;
-  let g = '';
-  if (box) {
-    const i0 = Math.max(0, c.findIndex(x => x.epoch >= box.at));
-    if (c[c.length - 1].epoch >= box.at) g += `<rect x="${X(i0) - step / 2}" y="${Y(box.high)}" width="${Math.max(0, end - X(i0))}" height="${Y(box.low) - Y(box.high)}" fill="rgba(212,175,55,.09)" stroke="#D4AF37" stroke-dasharray="4 4" class="hit" data-a="pick" data-v="box"/><text x="${X(i0)}" y="${Y(box.high) - 3}" fill="#D4AF37" font-size="9" font-weight="700">${box.name.toUpperCase()} BOX · ${S.set.tf}</text>`;
-  }
-  levels.forEach(([v, col, n]) => g += `<g class="hit" data-a="pick" data-v="${n}"><path d="M8 ${Y(v)}H${end}" stroke="${col}" stroke-dasharray="6 5" opacity=".75"/><text x="${end + 6}" y="${Y(v) + 3}" font-size="10" fill="${col}">${n} ${px(v)}</text></g>`);
-  c.forEach((x, i) => {
-    const col = x.close >= x.open ? '#5BE3A4' : '#FF6B6B';
-    g += `<g class="hit" data-a="pick" data-v="c${x.epoch}"><rect x="${X(i) - step / 2}" y="0" width="${step}" height="${H - 18}" fill="transparent"/><path d="M${X(i)} ${Y(x.high)}V${Y(x.low)}" stroke="${col}"/><rect x="${X(i) - bw / 2}" y="${Y(Math.max(x.open, x.close))}" width="${bw}" height="${Math.max(1, Math.abs(Y(x.open) - Y(x.close)))}" fill="${col}"/></g>`;
-    if (ring && UI.sel === x.epoch) g += `<ellipse cx="${X(i)}" cy="${(Y(x.high) + Y(x.low)) / 2}" rx="11" ry="${(Y(x.low) - Y(x.high)) / 2 + 8}" fill="none" stroke="#fff" stroke-dasharray="4 3" pointer-events="none"/>`;
+const tv = document.createElement('div');
+tv.className = 'tv';
+tv.innerHTML = '<div class="plot"></div><div class="boxmark" hidden></div><div class="legend"></div><button class="now" type="button" hidden>Latest &#187;</button><div class="msg0"></div>';
+const T = e => e + EAT;                             // the chart shows Uganda time
+const bar = c => ({ time:T(c.epoch), open:c.open, high:c.high, low:c.low, close:c.close });
+let LC, series, markers, extra = [], extraSig = '', shown = { k:'', first:0, len:0, last:0 }, lines = [], lineSig = '', boxNow = null, hover = null;
+function makeChart() {
+  const L = window.LightweightCharts; if (!L) return false;
+  LC = L.createChart(tv.querySelector('.plot'), {
+    autoSize:true,
+    layout:{ background:{ color:'#111217' }, textColor:'#9A9DA8', fontSize:11 },
+    grid:{ vertLines:{ color:'rgba(255,255,255,.04)' }, horzLines:{ color:'rgba(255,255,255,.04)' } },
+    crosshair:{ mode:L.CrosshairMode.Normal },
+    rightPriceScale:{ borderColor:'#2A2C34' },
+    timeScale:{ borderColor:'#2A2C34', timeVisible:true, secondsVisible:false, rightOffset:6, barSpacing:8 }
   });
-  const last = c[c.length - 1];
-  if (!levels.length) g += `<text x="${end + 6}" y="${Y(last.close) + 3}" font-size="10" fill="#EDEBE4">${px(last.close)}</text>`;
-  [...new Set([0, .25, .5, .75, 1].map(f => Math.round(f * (c.length - 1))))].forEach(i => g += `<text x="${Math.max(24, X(i))}" y="${H - 6}" font-size="8.5" fill="#9A9DA8" text-anchor="middle">${GRAN[UI.tf] >= 3600 ? eat(c[i].epoch, { day:'numeric', month:'short' }) : hhmm(c[i].epoch)}</text>`);
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${UI.sym} ${UI.tf} live candle chart">${g}</svg>`;
+  series = LC.addSeries(L.CandlestickSeries, { upColor:'#5BE3A4', downColor:'#FF6B6B', borderVisible:false, wickUpColor:'#5BE3A4', wickDownColor:'#FF6B6B' });
+  markers = L.createSeriesMarkers(series, []);
+  LC.subscribeCrosshairMove(p => { hover = p.time ? p.seriesData.get(series) : null; legend(); });
+  LC.subscribeClick(p => { if (p.time && page() === 'chat') pickCandle(p.time - EAT); });
+  LC.timeScale().subscribeVisibleLogicalRangeChange(r => {
+    if (!r) return;
+    if (r.from < 30) older(UI.sym, GRAN[UI.tf]);
+    tv.querySelector('.now').hidden = r.to >= shown.len - 2;
+  });
+  tv.querySelector('.now').onclick = () => LC.timeScale().scrollToRealTime();
+  return true;
 }
+function legend() {
+  const c = candles(UI.sym, GRAN[UI.tf]), last = c[c.length - 1], el = tv.querySelector('.legend');
+  if (!last) { el.textContent = ''; return; }
+  const b = hover || last, g = GRAN[UI.tf], left = Math.max(0, Math.round(last.epoch + g - Date.now() / 1000));
+  const clock = left >= 3600 ? `${Math.floor(left / 3600)}h ${Math.floor(left % 3600 / 60)}m` : `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`;
+  const col = b.close >= b.open ? 'up' : 'dn', v = x => `<span class="${col}">${px(x)}</span>`;
+  el.innerHTML = `<b>${esc(UI.sym)} · ${UI.tf}</b> &nbsp;O ${v(b.open)} H ${v(b.high)} L ${v(b.low)} C ${v(b.close)}${DATA[key(UI.sym, g)].live ? `<br>Candle closes in ${clock}` : ''}`;
+}
+function tickBar(sym, g, c) {
+  if (!series || shown.k !== key(sym, g) || c.epoch < shown.last) return;
+  series.update(bar(c)); if (c.epoch > shown.last) { shown.last = c.epoch; shown.len++; } legend();
+}
+// shaded opening box, kept in place while you zoom and drag
+function placeBox() {
+  const el = tv.querySelector('.boxmark'), c = candles(UI.sym, GRAN[UI.tf]);
+  if (!series || !boxNow || !c.length || GRAN[UI.tf] > 1800) { el.hidden = true; return; }
+  const first = c.find(x => x.epoch >= boxNow.at);
+  const ts = LC.timeScale(), x0 = first && ts.timeToCoordinate(T(first.epoch)), x1 = ts.timeToCoordinate(T(c[c.length - 1].epoch));
+  const y0 = series.priceToCoordinate(boxNow.high), y1 = series.priceToCoordinate(boxNow.low), w = ts.width();
+  if (x0 == null || x1 == null || y0 == null || y1 == null || x0 >= w) { el.hidden = true; return; }
+  el.hidden = false;
+  Object.assign(el.style, { left:x0 + 'px', width:Math.max(0, Math.min(w, x1 + 8) - x0) + 'px', top:y0 + 'px', height:Math.max(1, y1 - y0) + 'px' });
+}
+const frame = () => { if (tv.isConnected) placeBox(); requestAnimationFrame(frame); };
+requestAnimationFrame(frame);
+function paint() {
+  const host = $('#main .chartbox'); if (!host) return;
+  if (tv.parentNode !== host) host.replaceChildren(tv);
+  if (!series && !makeChart()) { tv.querySelector('.msg0').textContent = 'The chart could not load. Refresh the page.'; return; }
+  const g = GRAN[UI.tf], k = key(UI.sym, g), d = DATA[k], c = d ? d.c : [];
+  tv.querySelector('.msg0').textContent = c.length ? '' : (d && d.err) || `Loading ${UI.sym} candles…`;
+  const last = c.length ? c[c.length - 1].epoch : 0, first = c.length ? c[0].epoch : 0;
+  if (shown.k !== k) {
+    series.applyOptions({ priceFormat:{ type:'price', precision:dec(UI.sym), minMove:1 / 10 ** dec(UI.sym) } });
+    series.setData(c.map(bar)); LC.priceScale('right').applyOptions({ autoScale:true });
+    if (c.length) LC.timeScale().setVisibleLogicalRange({ from:c.length - Math.max(40, Math.floor(host.clientWidth / 9)), to:c.length + 6 });
+    shown = { k:c.length ? k : '', first, len:c.length, last };
+  } else if (shown.first !== first || shown.len !== c.length) {
+    const r = LC.timeScale().getVisibleLogicalRange(), added = c.findIndex(x => x.epoch === shown.first);
+    series.setData(c.map(bar));
+    if (r && added > 0) LC.timeScale().setVisibleLogicalRange({ from:r.from + added, to:r.to + added });
+    shown = { k, first, len:c.length, last };
+  } else if (c.length) { series.update(bar(c[c.length - 1])); shown.last = last; }
+  // Kim Box levels
+  const a = analyse(UI.sym); boxNow = on('kim') && a.box || null;
+  const tools = runTools(), marks = tools.flatMap(t => (t.out.marks || []).slice(-12));   // latest few per tool, to keep the chart readable
+  const want = [];
+  if (a.box && on('kim')) want.push([a.box.high, '#D4AF37', `${a.box.name} box high`, 1], [a.box.low, '#D4AF37', `${a.box.name} box low`, 1]);
+  if (a.entry && on('kim')) want.push([a.tp2, '#5BE3A4', 'TP2', 2], [a.tp1, '#5BE3A4', 'TP1', 2], [a.entry, '#EDEBE4', 'Entry', 2], [a.stop, '#FF6B6B', 'Stop', 2]);
+  tools.forEach(t => (t.out.levels || []).forEach(l => want.push([l.price, l.color, l.title, 2])));
+  drawTools(tools);
+  const sig = k + JSON.stringify(want);
+  if (sig !== lineSig) { lineSig = sig; lines.forEach(l => series.removePriceLine(l)); lines = want.map(([price, color, title, lineStyle]) => series.createPriceLine({ price, color, title, lineStyle, lineWidth:1, axisLabelVisible:true })); }
+  const from = c.length > 400 ? c[c.length - 400].epoch : 0;
+  const mk = marks.filter(m => m.epoch >= from).map(m => ({ time:T(m.epoch), position:m.up ? 'belowBar' : 'aboveBar', color:m.color, shape:m.up ? 'arrowUp' : 'arrowDown', text:m.text }));
+  if (UI.sel && page() === 'chat' && c.some(x => x.epoch === UI.sel)) mk.push({ time:T(UI.sel), position:'aboveBar', color:'#fff', shape:'circle', text:'Asking' });
+  markers.setMarkers(mk.sort((a, b) => a.time - b.time));
+  legend();
+}
+function pickCandle(epoch) {
+  const c = candles(UI.sym, GRAN[UI.tf]).find(x => x.epoch === epoch), n = analyse(UI.sym); if (!c) return;
+  UI.sel = c.epoch; CHAT.huddle.push(['a', `${UI.tf} candle at ${hhmm(c.epoch)}: open ${px(c.open)}, high ${px(c.high)}, low ${px(c.low)}, close ${px(c.close)}.${n.box ? (c.close > n.box.high ? ' It closed above the box.' : c.close < n.box.low ? ' It closed below the box.' : ' It closed inside the box range.') : ''}`]);
+  render();
+}
+// ---- indicator toolbox ----
+const picked = () => S.ind || (S.ind = ['kim']);
+const on = id => picked().includes(id);
+// worked out on closed candles of the chart you are looking at
+function runTools() {
+  const g = GRAN[UI.tf], now = Date.now() / 1000, c = candles(UI.sym, g).filter(x => x.epoch + g <= now).slice(-3000);
+  if (c.length < 3) return [];
+  return TB.LIST.filter(t => t.run && on(t.id)).map(t => ({ t, out:t.run(c, v => px(v)) }));
+}
+function drawTools(tools) {
+  const L = window.LightweightCharts, panes = [...new Set(tools.flatMap(t => (t.out.lines || []).filter(l => l.pane).map(l => l.pane)))];
+  const want = tools.flatMap(t => [...(t.out.hist ? [{ ...t.out.hist, hist:true, id:t.t.id + 'h' }] : []), ...(t.out.lines || []).map((l, i) => ({ ...l, id:t.t.id + i }))]);
+  tv.style.height = panes.length ? `calc(clamp(320px, 62vh, 640px) + ${panes.length * 110}px)` : '';
+  const sig = shown.k + want.map(w => w.id + w.color).join();
+  if (sig !== extraSig) {
+    extraSig = sig; extra.forEach(x => LC.removeSeries(x));
+    while (LC.panes().length > 1) LC.removePane(LC.panes().length - 1);
+    extra = want.map(w => {
+      const opts = { color:w.color, lastValueVisible:!!w.pane && !w.hist, priceLineVisible:false, ...(w.hist ? {} : { lineWidth:1.5, crosshairMarkerVisible:false }), priceFormat:w.pane === 'rsi' ? { type:'price', precision:0, minMove:1 } : { type:'price', precision:dec(UI.sym), minMove:1 / 10 ** dec(UI.sym) } };
+      const ser = LC.addSeries(w.hist ? L.HistogramSeries : L.LineSeries, opts, w.pane ? panes.indexOf(w.pane) + 1 : 0);
+      (w.guides || []).forEach(price => ser.createPriceLine({ price, color:'#4A5070', lineStyle:2, lineWidth:1, axisLabelVisible:false }));
+      return ser;
+    });
+    LC.panes().forEach((pane, i) => pane.setStretchFactor(i ? 1 : 4.5));
+  }
+  want.forEach((w, i) => extra[i].setData(w.data.map(p => ({ time:T(p.epoch), value:p.value, ...(p.color ? { color:p.color } : {}) }))));
+}
+function readCard() {
+  const tools = runTools(), up = tools.filter(t => t.out.read.dir > 0).length, down = tools.filter(t => t.out.read.dir < 0).length;
+  return `<div class="card"><div class="between"><h2>Indicator read · ${esc(UI.sym)} ${UI.tf}</h2><button data-a="tools">Choose indicators</button></div>${tools.length ? `<p><b class="up">${up} bullish</b> · <b class="dn">${down} bearish</b> · <span class="mu">${tools.length - up - down} neutral</span></p>` + tools.map(({ t, out }) => `<div class="sw"><span>${t.name}</span><b class="${out.read.dir > 0 ? 'up' : out.read.dir < 0 ? 'dn' : 'mu'}" style="text-align:right">${out.read.text}</b></div>`).join('') : '<p class="mu">Turn on indicators to get a reading from each one here.</p>'}</div>`;
+}
+function openTools() {
+  const groups = [...new Set(TB.LIST.map(t => t.group))].sort((a, b) => (b === 'My toolbox') - (a === 'My toolbox'));
+  $('#dlg').innerHTML = `<div class="between"><h2>Indicator toolbox</h2><button data-a="closeDlg">Done</button></div><div class="assets">${groups.map(g => `<h3>${g}</h3>` + TB.LIST.filter(t => t.group === g).map(t => `<div class="sw"><span>${t.name}</span><button role="switch" aria-checked="${on(t.id)}" aria-label="${t.name}" data-a="ind" data-v="${t.id}"></button></div>`).join('')).join('')}</div>`;
+  if (!$('#dlg').open) $('#dlg').showModal();
+}
+// ---- asset picker ----
+function openAssets() {
+  $('#dlg').innerHTML = '<div class="between"><h2>Choose an asset</h2><button data-a="closeDlg">Close</button></div><input type="text" id="find" placeholder="Search: EUR, gold, boom, US 500…" aria-label="Search assets"><div class="assets" id="assets"></div>';
+  $('#dlg').showModal(); drawAssets(); $('#find').focus();
+}
+function drawAssets() {
+  const q = ($('#find')?.value || '').toLowerCase(), groups = {};
+  Object.keys(SYMS).filter(n => `${n} ${SYMS[n]} ${INFO[n]?.market || ''}`.toLowerCase().includes(q)).forEach(n => (groups[INFO[n]?.market || 'Watchlist'] ||= []).push(n));
+  const list = $('#assets'); if (!list) return;
+  const top = list.scrollTop;
+  list.innerHTML = Object.keys(groups).sort().map(m => `<h3>${esc(m)}</h3>` + groups[m].sort((a, b) => a.localeCompare(b, 'en', { numeric:true })).map(n => `<div class="it"><button data-a="sym" data-v="${esc(n)}">${esc(n)}${INFO[n] && !INFO[n].open ? ' <span class="mu">· closed</span>' : ''}</button><button data-a="star" data-v="${esc(n)}" aria-pressed="${watch().includes(n)}" aria-label="Watchlist ${esc(n)}" class="au">${watch().includes(n) ? '★' : '☆'}</button></div>`).join('')).join('') || '<p class="mu">Nothing matches.</p>';
+  if (Object.keys(INFO).length === 0) list.insertAdjacentHTML('afterbegin', '<p class="mu">Loading the full list from Deriv…</p>');
+  list.scrollTop = top;
+}
+document.addEventListener('input', e => { if (e.target.id === 'find') drawAssets(); });
 function feedNote() {
   const d = DATA[key(UI.sym, GRAN[UI.tf])], c = d && d.c[d.c.length - 1];
   if (!up) return '<span class="tag dn">Reconnecting…</span>';
   if (!c) return '<span class="tag">Loading…</span>';
   return d.live ? `<span class="tag up">&#9679; LIVE ${px(c.close)}</span>` : `<span class="tag">${d.closed ? 'MARKET CLOSED' : 'PAUSED'} · last ${eat(c.epoch, { weekday:'short', hour:'2-digit', minute:'2-digit' })}</span>`;
 }
-const chartHead = () => `<div class="between">${seg('sym', Object.keys(SYMS), UI.sym)}<div class="row">${feedNote()}${seg('tf', Object.keys(GRAN), UI.tf)}<button class="wide r" data-a="wide">${ui().nav || ui().ask ? 'Restore panels' : 'Full-width chart'}</button></div></div>`;
+const chartHead = () => `<div class="between"><div class="row">${seg('sym', watch().includes(UI.sym) ? watch() : [...watch(), UI.sym], UI.sym)}<button class="gold" data-a="assets">+ All assets</button></div><div class="row">${feedNote()}${seg('tf', Object.keys(GRAN), UI.tf)}<button class="gold" data-a="tools">Indicators${picked().length ? ` (${picked().length})` : ''}</button><button class="wide r" data-a="wide">${ui().nav || ui().ask ? 'Restore panels' : 'Full-width chart'}</button></div></div>`;
 function actions(a) {
   if (S.killed) return '<span class="dn">Kill switch is on.</span>';
   const done = a.id && S.log.find(l => l.id === a.id);
@@ -307,22 +474,24 @@ const PAGES = {
     const a = analyse(UI.sym), ready = a.state === 'ready';
     return `<div class="cols"><div class="stack"><div class="card ${ready ? 'hi' : ''} between"><div><b>${ready ? `Setup ready: ${a.sym} ${a.side}` : `${a.sym} · Kim Box v5`}</b><br><span class="mu">${STATE[a.state]}</span></div>${actions(a)}</div>
       <div class="card">${chartHead()}${chart(a)}</div>
+      ${readCard()}
       <div class="two"><div class="card"><div class="between"><h2>Trade plan</h2>${a.side ? `<b class="${a.side === 'BUY' ? 'up' : 'dn'}">${a.side}</b>` : ''}</div><div class="row"><span class="pill">H4 ${a.h4 || '…'}</span><span class="pill">H1 ${a.h1 || '…'}</span>${a.box ? `<span class="pill">${a.box.name} box ${px(a.box.low)} – ${px(a.box.high)}</span>` : ''}</div>
-        ${a.entry ? `<dl><dt>Signal</dt><dd>${eat(a.time, { weekday:'short', hour:'2-digit', minute:'2-digit' })}</dd><dt>Entry</dt><dd>${px(a.entry)}</dd><dt>Stop loss</dt><dd class="dn">${px(a.stop)} (${px(a.dist)} pts)</dd><dt>TP1</dt><dd class="up">${px(a.tp1)}</dd><dt>TP2</dt><dd class="up">${px(a.tp2)}</dd><dt>R:R to TP2</dt><dd class="${a.rr < S.set.rr ? 'dn' : 'up'}">${a.rr}${a.rr < S.set.rr && S.set.warn ? ` · below ${S.set.rr}` : ''}</dd><dt>Risk</dt><dd>${S.set.risk}% · $${fmt(a.money)}</dd><dt>Size</dt><dd>${a.size} per point</dd></dl>` : '<p class="mu">Entry, stop and targets appear when a signal prints.</p>'}</div>
+        ${a.entry ? `<dl><dt>Signal</dt><dd>${eat(a.time, { weekday:'short', hour:'2-digit', minute:'2-digit' })}</dd><dt>Entry</dt><dd>${px(a.entry)}</dd><dt>Stop loss</dt><dd class="dn">${px(a.stop)} (${px(a.dist)} pts)</dd><dt>TP1</dt><dd class="up">${px(a.tp1)}</dd><dt>TP2</dt><dd class="up">${px(a.tp2)}</dd><dt>R:R to TP2</dt><dd class="${a.rr < S.set.rr ? 'dn' : 'up'}">${a.rr}${a.rr < S.set.rr && S.set.warn ? ` · below ${S.set.rr}` : ''}</dd><dt>Risk</dt><dd>${S.set.risk}% · $${fmt(a.money)}</dd><dt>Size</dt><dd>${a.size} per 1.00 price move</dd></dl>` : '<p class="mu">Entry, stop and targets appear when a signal prints.</p>'}</div>
       <div class="card"><h2>Today</h2><div class="between mu"><span>Trades marked taken</span><span>${takenToday()} of ${S.set.max}</span></div><div class="bar"><i style="width:${Math.min(100, takenToday() / S.set.max * 100)}%"></i></div>${checkList(a)}<p class="mu">News is not connected. Check the calendar yourself.</p></div></div>
       <div class="card scroll"><h2>Your recent calls</h2>${logTable(S.log.slice(0, 5))}</div></div>
-      ${SPLIT}<aside class="card"><h2>Ask the agent</h2><p class="mu">Talking about: ${UI.sym} · Kim Box v5</p>${chat('dash', ['Size my position','Explain Kim Box','What could go wrong?'], 'Ask about this setup', explain(a))}</aside></div>`;
+      ${SPLIT}<aside class="card"><h2>Ask the agent</h2><p class="mu">Talking about: ${UI.sym} · Kim Box v5</p>${chat('dash', ['Analyse indicators','Size my position','Explain Kim Box','What could go wrong?'], 'Ask about this setup', explain(a))}</aside></div>`;
   },
   chat() {
     const a = analyse(UI.sym);
-    return `<div class="cols"><div class="stack"><div class="card">${chartHead()}${chart(a, true)}<p class="mu">Click any candle or level to ask about it.</p></div>
+    return `<div class="cols"><div class="stack"><div class="card">${chartHead()}${chart(a, true)}<p class="mu">Click any candle to ask about it.</p></div>
+      ${readCard()}
       <div class="two"><div class="card"><h2>Before you place it</h2>${checkList(a)}</div><div class="card hi"><h2>Your call</h2><p class="mu">The agent never places a trade for you.</p><p>${STATE[a.state]}</p>${actions(a)}</div></div></div>
-      ${SPLIT}<aside class="card hi"><div class="between"><h2>Pre-trade huddle</h2>${feedNote()}</div><p class="mu">Answers are scripted from the live numbers.</p>${chat('huddle', ['What could go wrong?','Explain Kim Box','Size my position'], 'Ask about the chart or the setup', explain(a))}</aside></div>`;
+      ${SPLIT}<aside class="card hi"><div class="between"><h2>Pre-trade huddle</h2>${feedNote()}</div><p class="mu">Answers are scripted from the live numbers.</p>${chat('huddle', ['Analyse indicators','What could go wrong?','Explain Kim Box','Size my position'], 'Ask about the chart or the setup', explain(a))}</aside></div>`;
   },
   news: () => SOON('News and fundamentals', 'No news or economic-calendar feed is connected yet, so nothing is shown here. Your daily trading brief stays in Life Hack under Work &amp; Career, Trading.'),
   run() {
-    return `<div class="stack"><div><h1>Run a strategy</h1><span class="mu">Kim Box v5 is checked live on every market while this page is open. It does not run when the page is closed.</span></div>
-      <div class="card scroll"><h2>Live watch</h2><table><tr><th>Pair</th><th>Price</th><th>H4 / H1</th><th>Status</th><th></th></tr>${Object.keys(SYMS).map(n => { const a = analyse(n); return `<tr><td><b>${n}</b></td><td>${px(a.price, n)}</td><td>${a.h4 || '…'} / ${a.h1 || '…'}</td><td class="${a.state === 'ready' ? 'au' : 'mu'}">${S.killed ? 'Stopped' : a.state === 'ready' ? `${a.side} setup ready` : STATE[a.state]}</td><td><button data-a="open" data-v="${n}">Open</button></td></tr>`; }).join('')}</table></div>
+    return `<div class="stack"><div><h1>Run a strategy</h1><span class="mu">Kim Box v5 is checked live on your watchlist while this page is open. It does not run when the page is closed.</span></div>
+      <div class="card scroll"><h2>Live watch</h2><table><tr><th>Pair</th><th>Price</th><th>H4 / H1</th><th>Status</th><th></th></tr>${watch().map(n => { const a = analyse(n); return `<tr><td><b>${n}</b></td><td>${px(a.price, n)}</td><td>${a.h4 || '…'} / ${a.h1 || '…'}</td><td class="${a.state === 'ready' ? 'au' : 'mu'}">${S.killed ? 'Stopped' : a.state === 'ready' ? `${a.side} setup ready` : STATE[a.state]}</td><td><button data-a="open" data-v="${n}">Open</button></td></tr>`; }).join('')}</table></div>
       <div class="card"><h2>Not built yet</h2><p class="mu">Inside Bar, EMA + Fractals, Tom Camp and FxFazzy need their rules added here. Order placing and auto-execute stay locked.</p></div></div>`;
   },
   journal() {
@@ -336,7 +505,7 @@ const PAGES = {
     const t = (k, l) => `<label class="f">${l}<input type="time" data-time="${k}" value="${S.set[k]}"></label>`;
     return `<div class="stack"><div><h1>Risk and strategy settings</h1><span class="mu">Changes apply to the live chart straight away and are saved on this device.</span></div>
       <div class="two"><div class="card stack"><h2>Risk</h2><div class="fields">${n('balance','Account size ($)')}${n('risk','Risk per trade (%)')}${n('max','Max trades per day')}${n('rr','Minimum R:R')}</div>${sw('warn','Warn when R:R is under the minimum')}</div>
-      <div class="card stack"><h2>Kim Box v5</h2><span class="mu">Box timeframe</span>${seg('set-tf', ['15M','30M','1H'], S.set.tf)}<span class="mu">Entry mode</span>${seg('set-mode', ['Breakout','Break and retest'], S.set.mode)}<span class="mu">Take profit measured from</span>${seg('set-from', ['Entry','Box edge'], S.set.from)}<div class="fields">${n('buf','SL buffer (pts)')}${n('tp1','TP1 (% of box)')}${n('tp2','TP2 (% of box)')}</div></div>
+      <div class="card stack"><h2>Kim Box v5</h2><span class="mu">Box timeframe</span>${seg('set-tf', ['15M','30M','1H'], S.set.tf)}<span class="mu">Entry mode</span>${seg('set-mode', ['Breakout','Break and retest'], S.set.mode)}<span class="mu">Take profit measured from</span>${seg('set-from', ['Entry','Box edge'], S.set.from)}<div class="fields"><label class="f">SL buffer, ${esc(UI.sym)}<input type="number" step="any" min="0" data-set="buf" value="${S.buf?.[UI.sym] ?? (usesPoints(UI.sym) ? S.set.buf : '')}" placeholder="10% of box"></label>${n('tp1','TP1 (% of box)')}${n('tp2','TP2 (% of box)')}</div></div>
       <div class="card stack"><h2>Sessions</h2>${sw('asia','Asia')}${sw('london','London')}${sw('ny','New York')}<div class="fields">${t('tasia','Asia opens (EAT)')}${t('tlon','London opens (EAT)')}${t('tny','New York opens (EAT)')}</div><span class="mu">Uganda time does not shift, but London and New York do: in winter they open later than in summer.</span></div>
       <div class="card stack"><h2>Connections</h2><div class="between"><span class="mu">Price data</span><span class="${up ? 'up' : 'dn'}">Deriv public feed · ${up ? 'connected' : 'reconnecting'}</span></div><div class="between"><span class="mu">Trading account</span><span>Not connected</span></div><span class="mu">No token is collected on this website. Deriv's prices here can differ from your MT5 or FOREX.com chart, so confirm levels on your broker before entering.</span></div></div>
       <div class="row" style="justify-content:flex-end"><button data-a="reset">Reset to defaults</button></div></div>`;
@@ -346,17 +515,29 @@ const PAGES = {
 };
 const NAV = [['dashboard','Dashboard'],['chat','Chat'],['news','News'],['run','Run strategy'],['journal','Journal'],['backtest','Backtest'],['rules','Risk and rules'],['settings','Settings']];
 const page = () => PAGES[location.hash.slice(1)] ? location.hash.slice(1) : 'dashboard';
+function morph(a, b) {
+  if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName || (b.classList?.contains('chartbox') !== a.classList?.contains('chartbox'))) return a.replaceWith(b);
+  if (a.nodeType === 3) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+  if (a.nodeType !== 1) return;
+  [...a.attributes].forEach(x => { if (!b.hasAttribute(x.name)) a.removeAttribute(x.name); });
+  [...b.attributes].forEach(x => { if (a.getAttribute(x.name) !== x.value) { a.setAttribute(x.name, x.value); if (x.name === 'value' && a !== document.activeElement) a.value = x.value; } });
+  if (a.classList.contains('chartbox')) return;
+  const old = [...a.childNodes], fresh = [...b.childNodes];
+  fresh.forEach((n, i) => old[i] ? morph(old[i], n) : a.appendChild(n));
+  old.slice(fresh.length).forEach(n => n.remove());
+}
 function render() {
   const p = page();
   needAll(UI.sym);
-  if (p === 'run') Object.keys(SYMS).forEach(n => [300, 3600, 14400].forEach(g => need(n, g)));
+  if (p === 'run') watch().forEach(n => [300, 3600, 14400].forEach(g => need(n, g)));
   S.log.filter(l => !l.result && l.side).forEach(l => { need(l.sym, 300); const h = hit(l.sym, l.side, l.stop, l.tp2, l.at); if (h) { l.result = h === 'target' ? 'TP2 reached' : 'Stop reached'; save(); } });
   const onSplit = document.activeElement && document.activeElement.closest('#main .split');
   const typed = $('#main .ask input'), keep = typed && { v:typed.value, f:document.activeElement === typed };
   const scroll = [...document.querySelectorAll('.scroll, .msgs')].map(e => [e.scrollLeft, e.scrollTop]);
   $('#nav').innerHTML = NAV.map(([k, l]) => `<a href="#${k}" class="${k === p ? 'on' : ''}">${l}</a>`).join('') +
     `<div class="exec"><small class="mu">EXECUTION</small><button class="gold">Alert, I decide</button><button disabled>Auto-execute (locked)</button></div>`;
-  $('#main').innerHTML = PAGES[p]();
+  const next = document.createElement('main'); next.id = 'main'; next.innerHTML = PAGES[p]();
+  morph($('#main'), next);
   applyLayout(); paint();
   if (onSplit) $('#main .split').focus();
   $('#kill').textContent = S.killed ? 'Kill switch ON' : 'Kill switch';
@@ -374,9 +555,6 @@ const SPLIT = '<div class="split r" data-split="ask" role="separator" aria-orien
 function setWidth(k, w) {
   const [min, max] = LIMIT[k];
   ui()[k + 'w'] = Math.round(Math.max(min, Math.min(max, k === 'ask' ? innerWidth * .5 : max, w)));
-}
-function paint() {
-  document.querySelectorAll('.chartbox').forEach(el => { if (el.clientWidth) el.innerHTML = drawChart(analyse(UI.sym), !!el.dataset.ring, el.clientWidth); });
 }
 function applyLayout() {
   const u = ui();
@@ -437,33 +615,34 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b) return;
   const a = b.dataset.a, v = b.dataset.v;
   if (a === 'kill') { S.killed = !S.killed; toast(S.killed ? 'Kill switch on. Setups are muted.' : 'Kill switch off.'); }
-  else if (a === 'copy') { const p = analyse(UI.sym), t = `${p.sym} ${p.side} · entry ${px(p.entry)} · SL ${px(p.stop)} · TP1 ${px(p.tp1)} · TP2 ${px(p.tp2)} · size ${p.size}/pt`; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Order details copied'), () => toast(t)); return; }
+  else if (a === 'copy') { const p = analyse(UI.sym), t = `${p.sym} ${p.side} · entry ${px(p.entry)} · SL ${px(p.stop)} · TP1 ${px(p.tp1)} · TP2 ${px(p.tp2)} · size ${p.size} per 1.00 move`; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Order details copied'), () => toast(t)); return; }
   else if (a === 'take') { if (record('Taken')) toast('Logged. Place the order on your broker yourself.'); }
   else if (a === 'skip') { if (record('Skipped')) toast('Skipped and logged'); }
   else if (a === 'say') say(b.dataset.k, v);
-  else if (a === 'sym' || a === 'open') { UI.sym = v; UI.sel = null; CHAT.dash = []; CHAT.huddle = []; if (a === 'open') location.hash = 'dashboard'; }
-  else if (a === 'tf') { UI.tf = v; UI.sel = null; }
-  else if (a === 'pick') {
-    if (page() !== 'chat') return;
-    const c = v[0] === 'c' && candles(UI.sym, GRAN[UI.tf]).find(x => x.epoch === +v.slice(1)), n = analyse(UI.sym);
-    if (c) { UI.sel = c.epoch; CHAT.huddle.push(['a', `${UI.tf} candle at ${hhmm(c.epoch)}: open ${px(c.open)}, high ${px(c.high)}, low ${px(c.low)}, close ${px(c.close)}.${n.box ? (c.close > n.box.high ? ' It closed above the box.' : c.close < n.box.low ? ' It closed below the box.' : ' It closed inside the box range.') : ''}`]); }
-    else CHAT.huddle.push(['a', explain(n)]);
-  }
+  else if (a === 'assets') { openAssets(); return; }
+  else if (a === 'tools') { openTools(); return; }
+  else if (a === 'ind') { const l = picked(), i = l.indexOf(v); i < 0 ? l.push(v) : l.splice(i, 1); openTools(); }
+  else if (a === 'closeDlg') { $('#dlg').close(); return; }
+  else if (a === 'star') { const w = watch(), i = w.indexOf(v); i < 0 ? w.push(v) : w.length > 1 && w.splice(i, 1); (S.codes ||= {})[v] = SYMS[v]; drawAssets(); prune(); }
+  else if (a === 'sym' || a === 'open') { UI.sym = S.sym = v; (S.codes ||= {})[v] = SYMS[v]; UI.sel = null; CHAT.dash = []; CHAT.huddle = []; $('#dlg').close(); prune(); if (a === 'open') location.hash = 'dashboard'; }
+  else if (a === 'tf') { UI.tf = S.tfv = v; UI.sel = null; }
   else if (a === 'panel') ui()[v] = !ui()[v];
   else if (a === 'wide') { const u = ui(), back = u.nav || u.ask; u.nav = u.ask = !back; }
   else if (a === 'sw') S.set[v] = !S.set[v];
   else if (a.startsWith('set-')) S.set[a.slice(4)] = v;
-  else if (a === 'reset') { S.set = { ...DEF }; toast('Defaults restored'); }
-  else if (a === 'wipe') { S = JSON.parse(JSON.stringify(START)); toast('Cleared'); }
+  else if (a === 'reset') { S.set = { ...DEF }; S.buf = {}; toast('Defaults restored'); }
+  else if (a === 'wipe') { S = JSON.parse(JSON.stringify(START)); UI.sym = 'GER40'; toast('Cleared'); }
   else if (a === 'print') { print(); return; }
   save(); render();
 });
 document.addEventListener('change', e => {
   const t = e.target.dataset.time; if (t) { if (e.target.value) S.set[t] = e.target.value; save(); render(); return; }
   const k = e.target.dataset.set; if (!k) return;
+  if (k === 'buf' && e.target.value === '') { delete S.buf?.[UI.sym]; save(); soon(); return; }
   const v = parseFloat(e.target.value);
   if (!(v >= 0) || (!v && /risk|balance|max/.test(k))) { toast('Enter a number above zero'); e.target.value = S.set[k]; return; }
-  S.set[k] = v; save(); soon();
+  if (k === 'buf' && !usesPoints(UI.sym)) (S.buf ||= {})[UI.sym] = v; else { S.set[k] = v; if (k === 'buf') delete S.buf?.[UI.sym]; }
+  save(); soon();
 });
 document.addEventListener('submit', e => {
   const k = e.target.dataset.k; if (!k) return;
@@ -471,7 +650,7 @@ document.addEventListener('submit', e => {
   say(k, q); render();
 });
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
-setInterval(tick, 1000);
+setInterval(() => { tick(); if (tv.isConnected) legend(); }, 1000);
 connect();
 render();
 </script>
