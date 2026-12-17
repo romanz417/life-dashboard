@@ -53,7 +53,7 @@
   .msg { background:var(--card2); border-radius:12px; padding:9px 12px; max-width:94%; }
   .msg b { display:block; color:var(--gold); font-size:11px; letter-spacing:.08em; }
   .msg.me { align-self:flex-end; background:#282B35; }
-  input[type=text], input[type=number], input[type=password] { width:100%; background:#111217; border:1px solid var(--line); border-radius:10px; padding:9px 12px; }
+  input[type=text], input[type=number], input[type=time] { width:100%; background:#111217; border:1px solid var(--line); border-radius:10px; padding:9px 12px; }
   .ask { display:flex; gap:8px; }
   .fields { display:grid; grid-template-columns:repeat(auto-fit, minmax(120px,1fr)); gap:10px; }
   label.f { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--mu); } label.f input { color:var(--tx); font-family:var(--mono); }
@@ -79,9 +79,9 @@
 <body>
 <header>
   <a class="back" href="index.html#home">&larr; Life Hack</a>
-  <div class="brand"><i aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="#17130A" stroke="#17130A" stroke-width="2"><path d="M7 3v18M17 3v18"/><rect x="5" y="8" width="4" height="9"/><rect x="15" y="6" width="4" height="9"/></svg></i><div><b>Romanz Trading Agent</b><small>Demo preview · sample data</small></div></div>
+  <div class="brand"><i aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="#17130A" stroke="#17130A" stroke-width="2"><path d="M7 3v18M17 3v18"/><rect x="5" y="8" width="4" height="9"/><rect x="15" y="6" width="4" height="9"/></svg></i><div><b>Romanz Trading Agent</b><small>Live Deriv prices · signals only</small></div></div>
   <div class="clocks" id="clocks"></div>
-  <div class="status"><span class="pill gold">DEMO MODE</span><span class="pill">Deriv not connected yet</span><button class="red" id="kill" data-a="kill">Kill switch</button></div>
+  <div class="status"><span class="pill gold">NO ORDERS SENT</span><span class="pill" id="feed">Connecting to Deriv…</span><button class="red" id="kill" data-a="kill">Kill switch</button></div>
 </header>
 <div class="layout">
   <nav id="nav" aria-label="Trading agent sections"></nav>
@@ -94,192 +94,269 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
 const fmt = n => Math.round(n).toLocaleString('en-US');
 const ACCOUNT = 10000;
-const DEF = { risk:1, daily:2, max:3, rr:1, spread:3, buf:20, tp1:50, tp2:100, pause:true, news:true, warn:true, tf:'15M', mode:'Break and retest', from:'Entry', brain:'Cloud, pay per use', asia:false, london:true, ny:true, tnews:true, tbrief:true, tbreak:false };
-const START = {
-  set: { ...DEF }, exec:'Alert, I decide', killed:false, setup:'waiting',
-  signals: [['16:42','GER40 Buy','Awaiting you'],['10:35','GER40 Sell','Skipped: bias mismatch'],['Yest. 16:41','GER40 Buy','TP1 hit'],['Yest. 10:20','GER40 Sell','Stopped out']],
-  runs: [{ s:'EMA + Fractals v4', p:'GER40', m:'Confirm each trade', on:true, today:'1 setup · 0 taken' }, { s:'Kim Box v5', p:'GER40', m:'Alert only', on:true, today:'2 setups · 0 taken' }, { s:'Inside Bar', p:'HK50', m:'Alert only', on:false, today:'None' }],
-  run: { s:'EMA + Fractals v4', p:'GER40', ses:['London · 10:00','New York · 16:00'], risk:1, daily:2, max:3, open:1, rr:1, m:'Confirm each trade' },
-  log: [], taken:0, skipped:0, order:'open', stop:23424
-};
+const DEF = { risk:1, daily:2, max:3, rr:1, buf:20, tp1:50, tp2:100, warn:true, tf:'15M', mode:'Break and retest', from:'Entry', asia:false, london:true, ny:true, tasia:'03:00', tlon:'10:00', tny:'16:00', balance:10000, brain:'Cloud, pay per use' };
+const START = { set: { ...DEF }, exec:'Alert, I decide', killed:false, log: [] };
 let S = JSON.parse(JSON.stringify(START));
-try { const v = JSON.parse(localStorage.getItem('lh-companion')); if (v) S = Object.assign(S, v); } catch (_) {}
-const save = () => { try { localStorage.setItem('lh-companion', JSON.stringify(S)); } catch (_) {} };
-const UI = { sym:'GER40', tf:'M5', strat:'Kim Box v5', sel:'M5 retest candle', period:'This week', market:'All my markets' };
-const CHAT = {
-  dash: [['me','Why this entry?'],['a','Kim Box break and retest. The 15M opening box for New York is 23,400 to 23,442. M5 closed above it, pulled back to the top edge, then confirmed with another close above. H4 and H1 bias are both bullish, so it matches your filter.'],['me','What invalidates it?'],['a','An M5 close back inside the box cancels the breakout, and a close below 23,400 flips the bias. One flag: the stop is 80 points away but TP2 is only 42, so R:R is 0.5, under your 1.0 minimum. I would skip this one or tighten the stop buffer.']],
-  huddle: [['a','Kim Box buy setup on GER40. Price broke above the box, pulled back to its top edge, and closed back above. Ask me anything about it.'],['me','What is that retest candle telling us?'],['a','The candle I ringed touched the box high at 23,442 and held. Sellers tried to push it back inside and failed, which is what a clean retest looks like.'],['me','Then why not take it?'],['a','The pattern is good, the price is the problem. Price is 15 points past your entry, so the stop is 80 away for a 42-point TP2. That is R:R 0.5, under your 1.0 rule. I would wait for a pullback to about 23,445, or skip. Your call.']],
-  news: [['me',"How does today's news change my GER40 buy?"],['a','Your Kim Box buy is bullish on the chart, but the euro-area growth headline leans the other way, and the 16:30 jobs report sits close to the New York open. I would not hold it through 16:15. Want to wait for the retest, or skip until after the data?']],
-  order: [['a','The EMA is green and price is above it. A buy fractal printed on the last candle, and the take profit is the distance between the buy and sell fractals that set it up. All checks pass, including R:R of 1.4.'],['me','What is the main risk here?'],['a','Price has crossed the EMA several times in the last hour, which is the choppy pattern your v4 rules try to skip. It passed the filter, but only just. Reject it if you want to be stricter.']]
-};
-// Scripted replies: a real chat brain is not connected in this preview
-function reply(q) {
-  const p = plan(), t = q.toLowerCase();
-  if (/size|position|lot/.test(t)) return `Risking ${S.set.risk}% of a $${fmt(ACCOUNT)} demo account is $${fmt(p.money)}. With an ${p.dist}-point stop that is ${p.size} per point.`;
-  if (/wrong|risk|invalid/.test(t)) return 'An M5 close back inside the box cancels the breakout. The 16:30 jobs report can also move price sharply through your stop level.';
-  if (/kim|box/.test(t)) return `Kim Box marks the ${S.set.tf} opening candle of the session. You trade the ${S.set.mode.toLowerCase()} out of that box, with H4 and H1 bias agreeing.`;
-  if (/stop|tighten/.test(t)) return `The stop sits at 23,380, which is the box low minus your ${DEF.buf}-point buffer. Tightening it improves R:R but raises the chance of being clipped on a retest.`;
-  if (/journal/.test(t)) return 'Use Mark as taken or Skip and it goes into your journal.';
-  if (/week/.test(t)) return 'Break and retest beat plain breakouts this week (71% against 40% in the sample). Early entry was your most common mistake.';
-  if (/news|headline|jobs|data/.test(t)) return 'The high-impact events today are the 11:00 inflation estimate and the 16:30 jobs report. Entries pause 15 minutes either side.';
-  return 'This preview has scripted answers only. Try asking about size, risk, the stop, Kim Box, the news or your week. A real agent would be connected in a later step.';
+try { const v = JSON.parse(localStorage.getItem('lh-companion-live')); if (v) { S = Object.assign(S, v); S.set = { ...DEF, ...v.set }; } } catch (_) {}
+const save = () => { try { localStorage.setItem('lh-companion-live', JSON.stringify(S)); } catch (_) {} };
+const UI = { sym:'GER40', tf:'M5', sel:null, period:'All time' };
+const CHAT = { dash:[], huddle:[] };
+
+// ---- Deriv public market data (no account, no token) ----
+const SYMS = { 'GER40':'OTC_GDAXI', 'HK50':'OTC_HSI', 'BTC/USD':'cryBTCUSD', 'XAU/USD':'frxXAUUSD', 'Volatility 75':'R_75' };
+const GRAN = { M1:60, M5:300, M15:900, M30:1800, H1:3600, H4:14400 };
+const DATA = {}, REQ = {};   // DATA[key] = { c:[candles], dec, at, live, err }
+let ws, nextId = 1, up = false, retry = 1000;
+const key = (sym, g) => sym + '|' + g;
+function ask(sym, g, subscribe) {
+  if (!ws || ws.readyState !== 1) return;
+  const id = nextId++; REQ[id] = { sym, g, sub:subscribe };
+  ws.send(JSON.stringify({ ticks_history:SYMS[sym], style:'candles', granularity:g, count: subscribe ? 2 : (g === 300 || g === 60 ? 1500 : 300), end:'latest', adjust_start_time:1, req_id:id, ...(subscribe ? { subscribe:1 } : {}) }));
 }
-const chat = (k, chips = [], ph = 'Ask the agent') => `<div class="chat"><div class="msgs">${CHAT[k].map(([w, t]) => `<div class="msg ${w === 'me' ? 'me' : ''}">${w === 'me' ? '' : '<b>AGENT</b>'}${esc(t)}</div>`).join('')}</div>
+const WANTED = new Set();
+function need(sym, g) {
+  const k = key(sym, g); if (WANTED.has(k)) return;
+  WANTED.add(k); ask(sym, g, false);
+}
+function needAll(sym) { [300, 3600, 14400, GRAN[UI.tf]].forEach(g => need(sym, g)); }
+function connect() {
+  ws = new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public');
+  ws.onopen = () => { up = true; retry = 1000; WANTED.forEach(k => { const [sym, g] = k.split('|'); ask(sym, +g, false); }); soon(); };
+  ws.onclose = () => { up = false; Object.values(DATA).forEach(d => d.live = false); soon(); setTimeout(connect, retry); retry = Math.min(30000, retry * 2); };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data), r = REQ[m.req_id]; if (!r) return;
+    const k = key(r.sym, r.g), d = DATA[k] || (DATA[k] = { c:[], dec:2, at:0, live:false, err:'' });
+    if (m.error) { if (!r.sub) d.err = m.error.message; d.live = false; d.closed = /closed/i.test(m.error.code + m.error.message); }
+    else if (m.msg_type === 'ohlc') { const o = m.ohlc; merge(d, { epoch:+o.open_time, open:+o.open, high:+o.high, low:+o.low, close:+o.close }); d.live = true; d.closed = false; d.at = Date.now(); }
+    else if (m.candles) {
+      d.dec = Math.min(3, m.pip_size ?? 2); d.err = ''; m.candles.forEach(c => merge(d, { epoch:+c.epoch, open:+c.open, high:+c.high, low:+c.low, close:+c.close }));
+      if (!r.sub) ask(r.sym, r.g, true); else { d.live = true; d.closed = false; d.at = Date.now(); }
+    }
+    soon();
+  };
+}
+function merge(d, c) {
+  const a = d.c; let i = a.length - 1;
+  while (i >= 0 && a[i].epoch > c.epoch) i--;
+  if (i >= 0 && a[i].epoch === c.epoch) a[i] = c; else a.splice(i + 1, 0, c);
+  if (a.length > 2000) a.splice(0, a.length - 2000);
+}
+// markets that were closed are asked again every minute
+setInterval(() => WANTED.forEach(k => { const d = DATA[k]; if (d && !d.live) { const [sym, g] = k.split('|'); ask(sym, +g, false); } }), 60000);
+const candles = (sym, g) => (DATA[key(sym, g)] || {}).c || [];
+const dec = sym => (DATA[key(sym, 300)] || {}).dec ?? 2;
+const px = (v, sym = UI.sym) => v == null ? '—' : v.toLocaleString('en-US', { minimumFractionDigits:dec(sym) > 1 ? 2 : dec(sym), maximumFractionDigits:2 });
+const lastPrice = sym => { const c = candles(sym, 300); return c.length ? c[c.length - 1].close : null; };
+const EAT = 3 * 3600;
+const eat = (epoch, o) => new Date(epoch * 1000).toLocaleString('en-GB', { timeZone:'Africa/Kampala', ...o });
+const hhmm = epoch => eat(epoch, { hour:'2-digit', minute:'2-digit' });
+
+// ---- Kim Box v5 on live candles ----
+const ema = (vals, n) => { if (vals.length < n) return null; const k = 2 / (n + 1); let e = vals.slice(0, n).reduce((a, b) => a + b, 0) / n; for (let i = n; i < vals.length; i++) e = vals[i] * k + e * (1 - k); return e; };
+function bias(sym, g) {
+  const now = Date.now() / 1000, v = candles(sym, g).filter(c => c.epoch + g <= now).map(c => c.close);
+  const f = ema(v, 21), sl = ema(v, 50);
+  return f == null || sl == null ? null : f > sl ? 'bullish' : 'bearish';
+}
+function findBox(sym) {
+  const m5 = candles(sym, 300), now = Date.now() / 1000, len = { '15M':900, '30M':1800, '1H':3600 }[S.set.tf];
+  const sessions = [['asia','tasia','Asia'], ['london','tlon','London'], ['ny','tny','New York']].filter(x => S.set[x[0]]);
+  const day = Math.floor((now + EAT) / 86400) * 86400 - EAT, starts = [];
+  for (let back = 0; back < 5; back++) sessions.forEach(([, t, name]) => { const [h, m] = S.set[t].split(':').map(Number); const at = day - back * 86400 + h * 3600 + m * 60; if (at <= now) starts.push({ at, name }); });
+  for (const st of starts.sort((a, b) => b.at - a.at)) {
+    const inside = m5.filter(c => c.epoch >= st.at && c.epoch < st.at + len);
+    if (inside.length && inside[0].epoch - st.at < 600) return { ...st, end:st.at + len, high:Math.max(...inside.map(c => c.high)), low:Math.min(...inside.map(c => c.low)), done:now >= st.at + len };
+  }
+  return null;
+}
+function analyse(sym) {
+  const h1 = bias(sym, 3600), h4 = bias(sym, 14400), box = findBox(sym), price = lastPrice(sym), now = Date.now() / 1000;
+  const a = { sym, h1, h4, box, price, state:'loading', side:null };
+  if (price == null || !h1 || !h4) return a;
+  if (!box) return { ...a, state:'nobox' };
+  if (!box.done) return { ...a, state:'forming' };
+  const after = candles(sym, 300).filter(c => c.epoch >= box.end);
+  let side = null, sig = -1;
+  for (let i = 0; i < after.length; i++) {
+    const c = after[i]; if (c.epoch + 300 > now) break;   // closed candles only
+    const out = c.close > box.high ? 'BUY' : c.close < box.low ? 'SELL' : null;
+    if (S.set.mode === 'Breakout') { if (out) { side = out; sig = i; break; } continue; }
+    if (!out) { side = null; continue; }                    // closed back inside: breakout cancelled
+    if (side !== out) { side = out; continue; }             // first close outside is the break
+    if (side === 'BUY' ? c.low <= box.high : c.high >= box.low) { sig = i; break; }   // retest, then close beyond
+  }
+  if (sig < 0) return { ...a, side, state: side ? 'retest' : 'waiting' };
+  const next = after[sig + 1], entry = next ? next.open : after[sig].close, height = box.high - box.low, dirn = side === 'BUY' ? 1 : -1;
+  const stop = side === 'BUY' ? box.low - S.set.buf : box.high + S.set.buf;
+  const base = S.set.from === 'Entry' ? entry : (side === 'BUY' ? box.high : box.low);
+  const tp1 = base + dirn * height * S.set.tp1 / 100, tp2 = base + dirn * height * S.set.tp2 / 100;
+  const dist = Math.abs(entry - stop), money = S.set.balance * S.set.risk / 100;
+  Object.assign(a, { side, entry, stop, tp1, tp2, dist, money, size:(money / dist).toFixed(dist > 1000 ? 4 : 2), rr:+(((tp2 - entry) * dirn) / dist).toFixed(2), time:after[sig].epoch + 300 });
+  const agree = side === 'BUY' ? 'bullish' : 'bearish';
+  a.biasOk = h1 === agree && h4 === agree;
+  a.state = hit(sym, side, stop, tp2, a.time) || (!a.biasOk ? 'filtered' : Date.now() / 1000 - a.time > 900 ? 'late' : 'ready');
+  a.id = `${sym}|${a.time}|${side}`;
+  return a;
+}
+// has price reached the stop or the second target since a time? (stop wins when both sit in one candle)
+function hit(sym, side, stop, tp2, since) {
+  for (const c of candles(sym, 300)) {
+    if (c.epoch < since) continue;
+    if (side === 'BUY' ? c.low <= stop : c.high >= stop) return 'stopped';
+    if (side === 'BUY' ? c.high >= tp2 : c.low <= tp2) return 'target';
+  }
+  return null;
+}
+const takenToday = () => S.log.filter(l => l.action === 'Taken' && eat(l.at, {}) .slice(0, 10) === eat(Date.now() / 1000, {}).slice(0, 10)).length;
+const STATE = {
+  loading:'Loading candles…', nobox:'No session box yet. Enable a session in Risk and rules.', forming:'The opening box is still forming.',
+  waiting:'Waiting for an M5 close outside the box.', retest:'Broke out. Waiting for the retest.', ready:'Setup ready.',
+  filtered:'Signal ignored: H1 and H4 bias do not agree with it.', late:'The signal is more than 15 minutes old. Do not chase it.', stopped:'Finished: price has since reached the stop.', target:'Finished: price has since reached TP2.'
+};
+function checks(a) {
+  return [['H4 and H1 bias agree with the signal', !!a.biasOk, `H4 ${a.h4 || '—'}, H1 ${a.h1 || '—'}`], ['Kim Box signal is live', a.state === 'ready', ''], [`R:R at least ${S.set.rr}`, a.rr >= S.set.rr, a.rr ?? '—'], [`Under ${S.set.max} trades today`, takenToday() < S.set.max, `${takenToday()} taken`]];
+}
+function explain(a) {
+  if (a.state === 'loading') return 'I am still loading live candles from Deriv.';
+  if (!a.box) return STATE.nobox;
+  const b = `${a.sym}: the ${a.box.name} ${S.set.tf} opening box (${eat(a.box.at, { weekday:'short' })} ${hhmm(a.box.at)} EAT) is ${px(a.box.low, a.sym)} to ${px(a.box.high, a.sym)}. Price is ${px(a.price, a.sym)}. H4 is ${a.h4} and H1 is ${a.h1}.`;
+  if (!a.entry) return `${b} ${STATE[a.state]}`;
+  return `${b} A ${a.side} signal printed at ${hhmm(a.time)}: entry ${px(a.entry, a.sym)}, stop ${px(a.stop, a.sym)}, TP2 ${px(a.tp2, a.sym)}, R:R ${a.rr}. ${STATE[a.state]}`;
+}
+// Scripted replies built from the live numbers (no chat brain is connected yet)
+function reply(q) {
+  const a = analyse(UI.sym), t = q.toLowerCase();
+  if (/size|position|lot/.test(t)) return a.entry ? `Risking ${S.set.risk}% of $${fmt(S.set.balance)} is $${fmt(a.money)}. With a stop ${px(a.dist)} points away that is ${a.size} per point. Check the contract size on your broker before using it.` : 'There is no signal yet, so there is no stop distance to size from.';
+  if (/kim|box/.test(t)) return `Kim Box marks the high and low of the first ${S.set.tf} candle of each session. In ${S.set.mode.toLowerCase()} mode I wait for M5 closes outside it, with H4 and H1 EMA 21/50 agreeing.`;
+  if (/wrong|risk|invalid|stop/.test(t)) return a.entry ? `The stop is ${px(a.stop)}, ${S.set.buf} points beyond the far side of the box. An M5 close back inside the box weakens the breakout. I have no news feed yet, so check the calendar yourself.` : 'No trade to invalidate yet. A close back inside the box cancels a breakout.';
+  if (/news|headline/.test(t)) return 'No news feed is connected yet. Check an economic calendar before you enter.';
+  return explain(a);
+}
+const chat = (k, chips, ph, intro) => `<div class="chat"><div class="msgs">${[['a', intro], ...CHAT[k]].map(([w, t]) => `<div class="msg ${w === 'me' ? 'me' : ''}">${w === 'me' ? '' : '<b>AGENT</b>'}${esc(t)}</div>`).join('')}</div>
   <div class="row">${chips.map(c => `<button data-a="say" data-k="${k}" data-v="${c}">${c}</button>`).join('')}</div>
   <form class="ask" data-k="${k}"><input type="text" aria-label="${ph}" placeholder="${ph}" maxlength="200"><button class="gold" type="submit" aria-label="Send">&#10148;</button></form></div>`;
-function plan() {
-  const s = S.set, entry = 23460, stop = 23380, box = 42, dist = entry - stop;
-  const base = s.from === 'Entry' ? entry : 23442, tp1 = Math.round(base + box * s.tp1 / 100), tp2 = Math.round(base + box * s.tp2 / 100);
-  const money = ACCOUNT * s.risk / 100;
-  return { entry, stop, dist, tp1, tp2, money, size:(money / dist).toFixed(2), rr:((tp2 - entry) / dist).toFixed(1) };
-}
 const sw = (k, label) => `<div class="sw"><span>${label}</span><button role="switch" aria-checked="${!!S.set[k]}" aria-label="${label}" data-a="sw" data-v="${k}"></button></div>`;
 const seg = (act, list, cur, off = []) => `<div class="row">${list.map(x => `<button class="${x === cur || (Array.isArray(cur) && cur.includes(x)) ? 'on' : ''}" data-a="${act}" data-v="${x}" ${off.includes(x) ? 'disabled' : ''}>${x}</button>`).join('')}</div>`;
-const tone = r => /TP|Taken|Approved/.test(r) ? 'up' : /Stopped/.test(r) ? 'dn' : /Awaiting/.test(r) ? 'au' : 'mu';
 
-// ---- chart (sample candles) ----
-function candleSet() {
-  const base = [[30,46,62,20],[46,58,70,34],[58,38,66,26],[38,54,64,30],[54,66,76,46],[66,82,88,60],[82,86,98,74],[86,74,90,66],[74,94,98,70],[94,106,112,90],[106,114,118,98],[114,110,118,102],[110,114,118,102]];
-  if (UI.sym === 'GER40' && UI.tf === 'M5') return base;
-  let n = [...(UI.sym + UI.tf)].reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 7), last = 60;
-  const rnd = () => (n = (n * 1103515245 + 12345) >>> 0) / 4294967296;
-  return Array.from({ length:13 }, () => { const o = last, c = Math.max(20, Math.min(130, o + (rnd() - .46) * 34)); last = c; return [o, c, Math.max(o, c) + rnd() * 12, Math.min(o, c) - rnd() * 12]; });
-}
-function chart(ring) {
-  const Y = v => 197 - v * 1.3, main = UI.sym === 'GER40' && UI.tf === 'M5';
+
+// ---- chart (live candles) ----
+function chart(a, ring) {
+  const all = candles(UI.sym, GRAN[UI.tf]);
+  if (!all.length) { const d = DATA[key(UI.sym, GRAN[UI.tf])]; return `<p class="mu" style="padding:60px 0;text-align:center">${d && d.err ? esc(d.err) : 'Loading ' + UI.sym + ' candles…'}</p>`; }
+  const c = all.slice(-60), box = a.box && GRAN[UI.tf] <= 1800 ? a.box : null;
+  const levels = a.entry && box ? [[a.tp2,'#5BE3A4','TP2'],[a.tp1,'#5BE3A4','TP1'],[a.entry,'#EDEBE4','Entry'],[a.stop,'#FF6B6B','Stop']] : [];
+  const vals = c.flatMap(x => [x.high, x.low]).concat(levels.map(l => l[0]), box ? [box.high, box.low] : []);
+  const hi = Math.max(...vals), lo = Math.min(...vals), Y = v => 14 + (hi - v) / ((hi - lo) || 1) * 244, X = i => 8 + i * 8.6;
   let g = '';
-  if (main) {
-    g += `<rect x="8" y="${Y(68)}" width="530" height="${Y(18) - Y(68)}" fill="rgba(212,175,55,.08)" stroke="#D4AF37" stroke-dasharray="4 4" class="hit" data-a="pick" data-v="Opening box"/><text x="14" y="${Y(68) + 13}" fill="#D4AF37" font-size="9" font-weight="700">OPENING BOX · ${S.set.tf} · NY</text>`;
-    const p = plan();
-    [[142,'#5BE3A4',`TP2 ${fmt(p.tp2)}`],[122,'#5BE3A4',`TP1 ${fmt(p.tp1)}`],[96,'#EDEBE4',`Entry ${fmt(p.entry)}`],[0,'#FF6B6B',`Stop ${fmt(p.stop)}`]].forEach(([v, c, t]) =>
-      g += `<g class="hit" data-a="pick" data-v="${t}"><path d="M300 ${Y(v)}H540" stroke="${c}" stroke-dasharray="6 5"/><rect x="544" y="${Y(v) - 9}" width="90" height="18" rx="4" fill="#111217" stroke="${c}"/><text x="589" y="${Y(v) + 4}" text-anchor="middle" font-size="10" fill="${c}">${t}</text></g>`);
+  if (box) {
+    const i0 = Math.max(0, c.findIndex(x => x.epoch >= box.at));
+    if (c[c.length - 1].epoch >= box.at) g += `<rect x="${X(i0) - 4}" y="${Y(box.high)}" width="${525 - X(i0)}" height="${Y(box.low) - Y(box.high)}" fill="rgba(212,175,55,.09)" stroke="#D4AF37" stroke-dasharray="4 4" class="hit" data-a="pick" data-v="box"/><text x="${X(i0)}" y="${Y(box.high) - 3}" fill="#D4AF37" font-size="9" font-weight="700">${box.name.toUpperCase()} BOX · ${S.set.tf}</text>`;
   }
-  candleSet().forEach(([o, c, h, l], i) => {
-    const x = 20 + i * 31, col = c >= o ? '#5BE3A4' : '#FF6B6B', name = main && i === 7 ? 'M5 retest candle' : `${UI.tf} candle ${i + 1}`;
-    g += `<g class="hit" data-a="pick" data-v="${name}"><rect x="${x - 12}" y="10" width="24" height="200" fill="transparent"/><path d="M${x} ${Y(h)}V${Y(l)}" stroke="${col}"/><rect x="${x - 7}" y="${Y(Math.max(o, c))}" width="14" height="${Math.max(3, Math.abs(c - o) * 1.3)}" fill="${col}"/></g>`;
-    if (ring && UI.sel === name) g += `<ellipse cx="${x}" cy="${Y((h + l) / 2)}" rx="22" ry="${(h - l) * .8 + 6}" fill="none" stroke="#fff" stroke-width="1.5" stroke-dasharray="5 4" pointer-events="none"/>`;
+  levels.forEach(([v, col, n]) => g += `<g class="hit" data-a="pick" data-v="${n}"><path d="M8 ${Y(v)}H532" stroke="${col}" stroke-dasharray="6 5" opacity=".75"/><text x="538" y="${Y(v) + 3}" font-size="9.5" fill="${col}">${n} ${px(v)}</text></g>`);
+  c.forEach((x, i) => {
+    const col = x.close >= x.open ? '#5BE3A4' : '#FF6B6B';
+    g += `<g class="hit" data-a="pick" data-v="c${x.epoch}"><rect x="${X(i) - 4}" y="0" width="8" height="272" fill="transparent"/><path d="M${X(i)} ${Y(x.high)}V${Y(x.low)}" stroke="${col}"/><rect x="${X(i) - 3}" y="${Y(Math.max(x.open, x.close))}" width="6" height="${Math.max(1, Math.abs(Y(x.open) - Y(x.close)))}" fill="${col}"/></g>`;
+    if (ring && UI.sel === x.epoch) g += `<ellipse cx="${X(i)}" cy="${(Y(x.high) + Y(x.low)) / 2}" rx="11" ry="${(Y(x.low) - Y(x.high)) / 2 + 8}" fill="none" stroke="#fff" stroke-dasharray="4 3" pointer-events="none"/>`;
   });
-  return `<svg class="chart" viewBox="0 0 644 215" role="img" aria-label="${UI.sym} ${UI.tf} sample chart">${g}</svg>`;
+  const last = c[c.length - 1];
+  if (!levels.length) g += `<text x="538" y="${Y(last.close) + 3}" font-size="10" fill="#EDEBE4">${px(last.close)}</text>`;
+  [0, 20, 40, c.length - 1].filter(i => c[i]).forEach(i => g += `<text x="${X(i)}" y="284" font-size="8.5" fill="#9A9DA8" text-anchor="middle">${GRAN[UI.tf] >= 3600 ? eat(c[i].epoch, { day:'numeric', month:'short' }) : hhmm(c[i].epoch)}</text>`);
+  return `<svg class="chart" viewBox="0 0 614 290" role="img" aria-label="${UI.sym} ${UI.tf} live candle chart">${g}</svg>`;
 }
-const chartHead = () => `<div class="between">${seg('sym', ['GER40','HK50','BTC/USD','XAU/USD'], UI.sym)}<div class="row"><span class="tag">SAMPLE DATA</span>${seg('tf', ['M1','M5','M15','H1','H4'], UI.tf)}</div></div>`;
+function feedNote() {
+  const d = DATA[key(UI.sym, GRAN[UI.tf])], c = d && d.c[d.c.length - 1];
+  if (!up) return '<span class="tag dn">Reconnecting…</span>';
+  if (!c) return '<span class="tag">Loading…</span>';
+  return d.live ? `<span class="tag up">&#9679; LIVE ${px(c.close)}</span>` : `<span class="tag">${d.closed ? 'MARKET CLOSED' : 'PAUSED'} · last ${eat(c.epoch, { weekday:'short', hour:'2-digit', minute:'2-digit' })}</span>`;
+}
+const chartHead = () => `<div class="between">${seg('sym', Object.keys(SYMS), UI.sym)}<div class="row">${feedNote()}${seg('tf', Object.keys(GRAN), UI.tf)}</div></div>`;
+function actions(a) {
+  if (S.killed) return '<span class="dn">Kill switch is on.</span>';
+  const done = a.id && S.log.find(l => l.id === a.id);
+  if (done) return `<span>Logged: <b class="au">${done.action}</b></span>`;
+  if (a.state !== 'ready') return '';
+  return `<div class="row"><button class="gold" data-a="copy">Copy order details</button><button data-a="take">${a.rr < S.set.rr ? 'Take it anyway' : 'Mark as taken'}</button><button data-a="skip">Skip</button></div>`;
+}
+const checkList = a => checks(a).map(([l, y, v]) => `<div class="sw"><span>${l}</span><b class="${y ? 'up' : 'dn'}">${y ? '✓' : '✕'} ${v}</b></div>`).join('');
+function logTable(rows) {
+  return rows.length ? `<table><tr><th>Time (EAT)</th><th>Setup</th><th>Your call</th><th>Outcome</th></tr>${rows.map(l => `<tr><td>${eat(l.at, { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}</td><td>${l.sym} ${l.side}</td><td class="${l.action === 'Taken' ? 'au' : 'mu'}">${l.action}</td><td class="${l.result === 'TP2 reached' ? 'up' : l.result === 'Stop reached' ? 'dn' : 'mu'}">${l.result || 'Open'}</td></tr>`).join('')}</table>` : '<p class="mu">Nothing logged yet. Your calls on live setups appear here.</p>';
+}
+const SOON = (t, d) => `<div class="card"><h1>${t}</h1><p class="mu">${d}</p></div>`;
 
 // ---- pages ----
 const PAGES = {
   dashboard() {
-    const p = plan(), low = +p.rr < S.set.rr;
-    const banner = S.killed ? `<div class="card" style="border-color:var(--dn)"><b class="dn">Kill switch is on.</b> Every run is stopped. Press Kill switch again to reset.</div>`
-      : S.setup === 'waiting' ? `<div class="card hi between"><div><b>Setup ready: GER40 Buy</b><br><span class="mu">Kim Box v5 · ${S.set.mode} · New York session · waiting for your decision</span></div><div class="row"><button class="gold" data-a="copy">Copy order details</button><button data-a="take">Mark as taken</button><button data-a="skip">Skip</button></div></div>`
-      : `<div class="card between"><span>GER40 Buy marked as <b class="au">${S.setup}</b>.</span><button data-a="again">Show the sample setup again</button></div>`;
-    return `<div class="cols"><div class="stack">${banner}
-      <div class="card">${chartHead()}${chart(false)}</div>
-      <div class="two"><div class="card"><div class="between"><h2>Trade plan</h2><b class="up">BUY</b></div><div class="row"><span class="pill">H4 bullish</span><span class="pill">H1 bullish</span><span class="pill">M5 closed above box</span></div>
-        <dl><dt>Entry</dt><dd>${fmt(p.entry)}</dd><dt>Stop loss</dt><dd class="dn">${fmt(p.stop)} (${p.dist} pts)</dd><dt>TP1</dt><dd class="up">${fmt(p.tp1)} (+${p.tp1 - p.entry})</dd><dt>TP2</dt><dd class="up">${fmt(p.tp2)} (+${p.tp2 - p.entry})</dd><dt>R:R to TP2</dt><dd class="${low ? 'dn' : 'up'}">${p.rr}${low && S.set.warn ? ` · below ${S.set.rr} minimum` : ''}</dd><dt>Risk</dt><dd>${S.set.risk}% · $${fmt(p.money)}</dd><dt>Size</dt><dd>${p.size} per point</dd></dl></div>
-      <div class="card"><h2>Risk today</h2><div class="between mu"><span>Daily loss used</span><span>0.0% of ${S.set.daily}%</span></div><div class="bar"><i style="width:2%"></i></div>
-        <div class="between mu"><span>Trades today</span><span>${1 + S.taken} of ${S.set.max}</span></div><div class="bar"><i style="width:${Math.min(100, (1 + S.taken) / S.set.max * 100)}%"></i></div>
-        <dl><dt>Spread</dt><dd>1.2 pts · normal</dd><dt>Volatility</dt><dd>normal</dd><dt>Next news event</dt><dd>in 2h 10m</dd></dl></div></div>
-      <div class="card scroll"><h2>Recent signals</h2><table><tr><th>Time</th><th>Setup</th><th>Result</th></tr>${S.signals.map(([a, b, c]) => `<tr><td>${a}</td><td>${b}</td><td class="${tone(c)}">${c}</td></tr>`).join('')}</table></div></div>
-      <aside class="card"><h2>Ask the agent</h2><p class="mu">Talking about: GER40 Buy · Kim Box v5</p>${chat('dash', ['Size my position','Journal this','Tighten stop'], 'Ask about this setup')}</aside></div>`;
+    const a = analyse(UI.sym), ready = a.state === 'ready';
+    return `<div class="cols"><div class="stack"><div class="card ${ready ? 'hi' : ''} between"><div><b>${ready ? `Setup ready: ${a.sym} ${a.side}` : `${a.sym} · Kim Box v5`}</b><br><span class="mu">${STATE[a.state]}</span></div>${actions(a)}</div>
+      <div class="card">${chartHead()}${chart(a)}</div>
+      <div class="two"><div class="card"><div class="between"><h2>Trade plan</h2>${a.side ? `<b class="${a.side === 'BUY' ? 'up' : 'dn'}">${a.side}</b>` : ''}</div><div class="row"><span class="pill">H4 ${a.h4 || '…'}</span><span class="pill">H1 ${a.h1 || '…'}</span>${a.box ? `<span class="pill">${a.box.name} box ${px(a.box.low)} – ${px(a.box.high)}</span>` : ''}</div>
+        ${a.entry ? `<dl><dt>Signal</dt><dd>${eat(a.time, { weekday:'short', hour:'2-digit', minute:'2-digit' })}</dd><dt>Entry</dt><dd>${px(a.entry)}</dd><dt>Stop loss</dt><dd class="dn">${px(a.stop)} (${px(a.dist)} pts)</dd><dt>TP1</dt><dd class="up">${px(a.tp1)}</dd><dt>TP2</dt><dd class="up">${px(a.tp2)}</dd><dt>R:R to TP2</dt><dd class="${a.rr < S.set.rr ? 'dn' : 'up'}">${a.rr}${a.rr < S.set.rr && S.set.warn ? ` · below ${S.set.rr}` : ''}</dd><dt>Risk</dt><dd>${S.set.risk}% · $${fmt(a.money)}</dd><dt>Size</dt><dd>${a.size} per point</dd></dl>` : '<p class="mu">Entry, stop and targets appear when a signal prints.</p>'}</div>
+      <div class="card"><h2>Today</h2><div class="between mu"><span>Trades marked taken</span><span>${takenToday()} of ${S.set.max}</span></div><div class="bar"><i style="width:${Math.min(100, takenToday() / S.set.max * 100)}%"></i></div>${checkList(a)}<p class="mu">News is not connected. Check the calendar yourself.</p></div></div>
+      <div class="card scroll"><h2>Your recent calls</h2>${logTable(S.log.slice(0, 5))}</div></div>
+      <aside class="card"><h2>Ask the agent</h2><p class="mu">Talking about: ${UI.sym} · Kim Box v5</p>${chat('dash', ['Size my position','Explain Kim Box','What could go wrong?'], 'Ask about this setup', explain(a))}</aside></div>`;
   },
   chat() {
-    const rr = plan().rr, ok = +rr >= S.set.rr;
-    const checks = [['H4 and H1 bias agree', true], ['Strategy rules met', true], [`R:R at least ${S.set.rr}`, ok, rr], ['Clear of high-impact news', true]];
-    return `<div class="cols"><div class="stack"><div class="card">${chartHead()}
-        <div class="row" style="margin-top:10px"><span class="mu">STRATEGIES ON CHART</span>${seg('strat', ['Kim Box v5','Inside Bar','EMA + Fractals'], UI.strat)}</div>${chart(true)}
-        <p class="mu">Click any candle or level to ask about it <span class="pill">Selected: ${esc(UI.sel)}</span></p></div>
-      <div class="two"><div class="card"><h2>Before you place it</h2>${checks.map(([l, y, v]) => `<div class="sw"><span>${l}</span><b class="${y ? 'up' : 'dn'}">${y ? '✓ Pass' : '✕ Fail'}${v ? ' · ' + v : ''}</b></div>`).join('')}</div>
-        <div class="card hi"><h2>Your call</h2><p class="mu">The agent never places a trade for you. Overrides are logged in your journal.</p>
-        ${S.killed ? '<p class="dn">Kill switch is on.</p>' : S.setup !== 'waiting' ? `<p>Logged: <b class="au">${S.setup}</b></p><button data-a="again">Show the sample setup again</button>` : `<div class="row"><button class="gold" data-a="skip">Skip and log it</button><button data-a="wait">Wait for pullback</button><button class="red" data-a="take">Take it anyway</button></div>`}</div></div></div>
-      <aside class="card hi"><div class="between"><h2>Pre-trade huddle</h2><span class="up">&#9679; Live</span></div><p class="mu">Same screen as the chart. Ask while price moves.</p>
-        <div class="row" style="margin-bottom:10px"><span class="pill">${UI.sym} ${UI.tf}</span><span class="pill">${UI.strat}</span><span class="pill">News in 2h 10m</span></div>${chat('huddle', ['What could go wrong?','Explain Kim Box','Size my position'], 'Ask about the chart or the setup')}</aside></div>`;
+    const a = analyse(UI.sym);
+    return `<div class="cols"><div class="stack"><div class="card">${chartHead()}${chart(a, true)}<p class="mu">Click any candle or level to ask about it.</p></div>
+      <div class="two"><div class="card"><h2>Before you place it</h2>${checkList(a)}</div><div class="card hi"><h2>Your call</h2><p class="mu">The agent never places a trade for you.</p><p>${STATE[a.state]}</p>${actions(a)}</div></div></div>
+      <aside class="card hi"><div class="between"><h2>Pre-trade huddle</h2>${feedNote()}</div><p class="mu">Answers are scripted from the live numbers.</p>${chat('huddle', ['What could go wrong?','Explain Kim Box','Size my position'], 'Ask about the chart or the setup', explain(a))}</aside></div>`;
   },
-  news() {
-    const M = [['GER40','Mixed','au','Inflation data and an ECB speaker could pull in both directions around the open.'],['HK50','Neutral','mu','Mainland policy headlines are quiet, so price is likely to follow global risk mood.'],['BTC','Bullish lean','up','Fund inflow reports are supportive, but a weak US session could reverse it.'],['Gold','Bearish lean','dn','A firmer dollar and higher yields are weighing on it ahead of US data.']];
-    const H = [['Euro-area growth outlook trimmed by forecasters','2h ago · Affects GER40 · Bearish for stocks','A weaker outlook can cap rallies in European indices, so long setups need stronger confirmation.',['GER40']],['Crypto funds report a third week of net inflows','4h ago · Affects BTC · Bullish','Steady inflows support dips being bought, but they say little about the next few hours.',['BTC']],['US yields edge higher ahead of jobs data','5h ago · Affects Gold, indices · Mixed','Higher yields usually weigh on gold, and a hot jobs number could move every index at once.',['Gold','GER40','HK50']]];
-    const f = UI.market, all = f === 'All my markets', rows = M.filter(m => all || m[0] === f), hs = H.filter(h => all || h[3].includes(f));
-    return `<div class="cols"><div class="stack"><div class="between"><div><h1>News and fundamentals</h1><span class="mu">What could move your markets today, next to what your charts are saying.</span></div><div class="row"><span class="tag">SAMPLE DATA</span><button data-a="refresh">Refresh</button></div></div>
-      ${seg('market', ['All my markets','GER40','HK50','BTC','Gold','Forex'], f)}
-      <div class="card scroll"><h2>Today's brief</h2><p>Three things to know before the New York open: euro-area data and central bank comments are the main drivers for GER40, Asian markets are waiting on policy signals, and risk appetite is steering Bitcoin and gold.</p>
-        ${rows.length ? `<table><tr><th>Market</th><th>Lean</th><th>Why it matters</th></tr>${rows.map(([a, b, c, d]) => `<tr><td><b>${a}</b></td><td class="${c}">${b}</td><td>${d}</td></tr>`).join('')}</table>` : '<p class="mu">No sample brief for this market yet.</p>'}
-        <p class="mu">The brief is context to weigh against your charts, not a prediction.</p></div>
-      <div class="card scroll"><div class="between"><h2>Economic calendar · EAT</h2><span class="mu">Entries pause 15 minutes around high-impact events</span></div><table><tr><th>Time</th><th>Event</th><th>Impact</th><th>Affects</th><th>Agent</th></tr>
-        ${[['11:00','Euro-area inflation estimate','High','GER40, EUR pairs','Pause 10:45 to 11:15'],['15:30','Central bank speaker','Medium','GER40','Warn only'],['16:30','US jobs report','High','All markets','Pause 16:15 to 16:45'],['18:00','Consumer confidence','Low','US30, NAS100','No action']].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td class="${r[2] === 'High' ? 'dn' : r[2] === 'Medium' ? 'au' : ''}">${r[2]}</td><td>${r[3]}</td><td>${S.set.news ? r[4] : 'No action'}</td></tr>`).join('')}</table></div>
-      <div class="card"><h2>Headlines that matter</h2>${hs.map(([t, m, d]) => `<div class="sw"><div><b>${t}</b><br><small class="mu">${m}</small><br>${d}</div><button data-a="discuss" data-v="${t}">Discuss</button></div>`).join('') || '<p class="mu">No sample headlines for this market.</p>'}</div></div>
-      <aside class="stack"><div class="card"><h2>Talk through the news</h2>${chat('news', [], 'Ask about a headline')}</div><div class="card"><h2>News settings</h2>${sw('news','Pause entries before high-impact news')}${sw('tbrief','Send the brief to Telegram at 08:30')}${sw('tbreak','Alert on breaking headlines')}<p class="mu">Telegram and news feeds are not connected yet.</p></div></aside></div>`;
-  },
+  news: () => SOON('News and fundamentals', 'No news or economic-calendar feed is connected yet, so nothing is shown here. Your daily trading brief stays in Life Hack under Work &amp; Career, Trading.'),
   run() {
-    const r = S.run, when = r.ses.map(x => x.split(' · ')[0]).join(' and ') || 'no';
-    const act = { 'Alert only':'alert you and you place each trade yourself', 'Confirm each trade':'prepare each order and wait for you to approve it' }[r.m];
-    const num = (k, l) => `<label class="f">${l}<input type="number" step="any" min="0" data-run="${k}" value="${r[k]}"></label>`;
-    return `<div class="stack"><div class="between"><div><h1>Run a strategy</h1><span class="mu">Pick a strategy and a pair, set the limits, then decide how much the agent may do on its own.</span></div><span class="tag">SAMPLE DATA</span></div>
-      <div class="cols"><div class="card stack"><h2>New run</h2><span class="mu">Strategy</span>${seg('rs', ['Kim Box v5','Inside Bar','EMA + Fractals v4','CRT · not backtested'], r.s, ['CRT · not backtested'])}
-        <span class="mu">Pair</span>${seg('rp', ['GER40','HK50','BTC/USD','Volatility 75'], r.p)}<span class="mu">Sessions it may trade (Uganda time)</span>${seg('rses', ['Asia · 03:00','London · 10:00','New York · 16:00'], r.ses)}
-        <div class="fields">${num('risk','Risk per trade (%)')}${num('daily','Daily loss limit (%)')}${num('max','Max trades a day')}${num('open','Max open at once')}${num('rr','Minimum R:R')}</div>
-        <div class="modes"><span class="mu">How much may the agent do?</span>${[['Alert only','It spots setups and tells you. You place every trade yourself.'],['Confirm each trade','It prepares the full order and waits for you to approve it.'],['Auto-execute · locked','Unlocks after every check on the right passes.']].map(([n, d]) => `<button class="${r.m === n ? 'on' : ''}" data-a="rm" data-v="${n}" ${/locked/.test(n) ? 'disabled' : ''}><b>${n}</b><small>${d}</small></button>`).join('')}</div>
-        <span class="mu">Account</span>${seg('acct', ['Demo','Live · locked'], 'Demo', ['Live · locked'])}
-        <div class="card"><small class="mu">WHAT YOU ARE STARTING</small><p>${r.s} on ${r.p}, ${when} session${r.ses.length === 1 ? '' : 's'}, risking ${r.risk}% a trade with a ${r.daily}% daily loss limit. The agent will ${act}. Demo account.</p></div>
-        <div class="row"><button class="gold" data-a="start" ${S.killed || !r.ses.length ? 'disabled' : ''}>Start run</button><button data-a="draft">Save as draft</button></div></div>
-      <div class="stack"><div class="card"><h2>Path to auto-execute</h2><p class="mu">EMA + Fractals v4 on GER40. Every step must pass before the lock opens.</p><div class="sw"><span>Backtest completed</span><b class="up">✓ Done</b></div><div class="sw"><span>Backtest drawdown within your limit</span><b class="up">✓ Pass</b></div><div class="between"><span>Demo trades taken</span><span class="au">14 of 20</span></div><div class="bar"><i style="width:70%"></i></div><div class="sw"><span>Demo results match the backtest</span><span class="mu">Waiting</span></div><div class="sw"><span>You unlock it yourself</span><span class="mu">Waiting</span></div></div>
-        <div class="card"><h2>Safety guards planned for the live agent</h2>${['Every order carries a stop loss held by the broker','Daily loss limit stops all new trades','No duplicate orders; open trades checked on restart','Trading pauses if the price feed drops','Trade-only token, no withdrawals','Kill switch ready'].map(x => `<div class="sw"><span><b class="up">✓</b> ${x}</span></div>`).join('')}</div></div></div>
-      <div class="card scroll"><h2>Active runs</h2><table><tr><th>Strategy</th><th>Pair</th><th>Mode</th><th>Account</th><th>Status</th><th>Today</th><th>Control</th></tr>${S.runs.map((x, i) => `<tr><td><b>${x.s}</b></td><td>${x.p}</td><td>${x.m}</td><td>Demo</td><td class="${x.on ? 'up' : 'mu'}">${x.on ? 'Running' : 'Paused'}</td><td>${x.today}</td><td class="row"><button data-a="toggle" data-v="${i}" ${S.killed ? 'disabled' : ''}>${x.on ? 'Pause' : 'Resume'}</button>${x.on && x.m === 'Confirm each trade' ? '<a href="#confirm"><button class="gold">Review order</button></a>' : ''}</td></tr>`).join('')}</table><p class="mu">The kill switch stops every run.</p></div></div>`;
-  },
-  confirm() {
-    const dist = 23452 - S.stop, money = ACCOUNT * S.set.risk / 100, size = (money / dist).toFixed(2), rr = (40 / dist).toFixed(1), ok = +rr >= S.set.rr && !S.killed;
-    const checks = [['Strategy rules met', true, ''], [`R:R at least ${S.set.rr}`, +rr >= S.set.rr, rr], ['Within daily loss limit', true, `0.0% of ${S.set.daily}%`], ['No other GER40 trade open', true, ''], ['Spread under 3 pts', true, '1.2'], ['Clear of high-impact news', true, 'next in 2h 10m'], ['Price feed healthy', true, '']];
-    return `<div class="cols"><div class="stack"><div class="between"><div><h1>Confirm trade</h1><span class="mu">Nothing is sent until you approve it. In this preview nothing is ever sent.</span></div><span class="tag">SAMPLE DATA</span></div>
-      <div class="card hi between"><div><b>Buy GER40 · EMA + Fractals v4 · M5</b><br><span class="mu">Setup expires if price passes 23,466 or an M5 candle closes below the EMA.</span></div><div><small class="mu">VALID FOR</small><div class="count" id="count"></div></div></div>
-      <div class="two"><div class="card"><div class="between"><h2>Order ticket</h2><b class="up">BUY</b></div><dl><dt>Account</dt><dd>Demo</dd><dt>Entry</dt><dd>23,452 (market)</dd><dt>Stop loss</dt><dd class="dn">${fmt(S.stop)} (${dist} pts)</dd><dt>Take profit</dt><dd class="up">23,492 (+40 pts)</dd><dt>R:R</dt><dd>${rr} · minimum ${S.set.rr}</dd><dt>Risk</dt><dd>${S.set.risk}% · $${fmt(money)}</dd><dt>Size</dt><dd>${size} per point</dd><dt>After the target</dt><dd>Breakeven, then trails</dd></dl></div>
-        <div class="card"><h2>Checks run by the app</h2>${checks.map(([l, y, v]) => `<div class="sw"><span>${l}</span><b class="${y ? 'up' : 'dn'}">${y ? '✓ Pass' : '✕ Fail'}${v ? ' · ' + v : ''}</b></div>`).join('')}</div></div>
-      <div class="card">${S.order !== 'open' ? `<p>Order <b class="au">${S.order}</b>. It is in your journal.</p><button data-a="neworder">Show the sample order again</button>` : `<div class="row"><button class="gold hold" id="hold" ${ok ? '' : 'disabled'}><i></i><span>Hold to approve on demo</span></button><button data-a="adjust">Adjust stop</button><button class="red" data-a="reject">Reject</button></div><p class="mu">Hold for about 1.5 seconds. This avoids accidental taps.</p>`}</div></div>
-      <aside class="stack"><div class="card"><div class="between"><h2>Setup snapshot</h2><span class="mu">GER40 · M5</span></div><svg class="chart" viewBox="0 0 300 150" role="img" aria-label="Price above the 50 EMA with target, entry and stop"><g fill="none" stroke-dasharray="6 5"><path d="M10 40H290" stroke="#5BE3A4"/><path d="M10 85H290" stroke="#EDEBE4"/><path d="M10 132H290" stroke="#FF6B6B"/></g><path d="M10 118C90 105 170 92 290 74" fill="none" stroke="#D4AF37" stroke-width="2"/><path d="M10 110L30 116 52 103 74 97 96 101 118 90 140 84 162 88 184 80 206 84 228 76 250 82 270 74 290 70" fill="none" stroke="#5BE3A4" stroke-width="1.8"/><g font-size="9"><text x="14" y="35" fill="#5BE3A4">TP 23,492</text><text x="14" y="80" fill="#EDEBE4">ENTRY 23,452</text><text x="14" y="127" fill="#FF6B6B">SL ${fmt(S.stop)}</text><text x="245" y="66" fill="#D4AF37">EMA 50</text></g></svg></div>
-        <div class="card"><h2>Ask before you approve</h2>${chat('order', [], 'Ask about this order')}</div></aside></div>`;
+    return `<div class="stack"><div><h1>Run a strategy</h1><span class="mu">Kim Box v5 is checked live on every market while this page is open. It does not run when the page is closed.</span></div>
+      <div class="card scroll"><h2>Live watch</h2><table><tr><th>Pair</th><th>Price</th><th>H4 / H1</th><th>Status</th><th></th></tr>${Object.keys(SYMS).map(n => { const a = analyse(n); return `<tr><td><b>${n}</b></td><td>${px(a.price, n)}</td><td>${a.h4 || '…'} / ${a.h1 || '…'}</td><td class="${a.state === 'ready' ? 'au' : 'mu'}">${S.killed ? 'Stopped' : a.state === 'ready' ? `${a.side} setup ready` : STATE[a.state]}</td><td><button data-a="open" data-v="${n}">Open</button></td></tr>`; }).join('')}</table></div>
+      <div class="card"><h2>Not built yet</h2><p class="mu">Inside Bar, EMA + Fractals, Tom Camp and FxFazzy need their rules added here. Order placing and auto-execute stay locked.</p></div></div>`;
   },
   journal() {
-    const P = { 'This week':[12,7,6], 'This month':[46,26,21], 'All time':[131,71,64] }[UI.period], taken = P[0] + S.taken, won = P[1], lost = P[0] - won;
-    const base = [['27 Nov 16:41','GER40 Buy','Break and retest','TP1 hit','None'],['27 Nov 10:20','GER40 Sell','Plain breakout','Stopped out','Early entry'],['26 Nov 16:38','GER40 Buy','Break and retest','TP2 hit','None'],['26 Nov 10:15','GER40 Sell','Break and retest','Stopped out','Ignored bias'],['25 Nov 16:44','GER40 Buy','Plain breakout','TP1 hit','None']];
-    const bar = (l, t, w, g) => `<div class="between"><span>${l}</span><span class="mu">${t}</span></div><div class="bar"><i style="width:${w}%;${g ? 'background:var(--up)' : ''}"></i></div>`;
-    return `<div class="cols"><div class="stack"><div><h1>Journal and weekly review</h1><span class="mu">Every signal and decision is logged here.</span></div>
-      <div class="row"><span class="tag">SAMPLE DATA</span>${seg('period', ['This week','This month','All time'], UI.period)}</div>
-      <div class="fields">${[['Trades taken', taken, ''], ['Won', won, 'up'], ['Lost', lost, 'dn'], ['Win rate', Math.round(won / (won + lost) * 100) + '%', 'au'], ['Skipped by rules', P[2] + S.skipped, '']].map(([l, v, c]) => `<div class="card"><span class="mu">${l}</span><div class="count ${c}" style="${c ? 'color:inherit' : 'color:var(--tx)'}"><span class="${c}">${v}</span></div></div>`).join('')}</div>
-      <div class="two"><div class="card"><h2>Win rate by session</h2>${bar('New York','5 of 8 · 63%',63)}${bar('London','2 of 4 · 50%',50)}${bar('Asia','no trades',0)}</div><div class="card"><h2>By entry mode (Kim Box v5)</h2>${bar('Break and retest','5 of 7 · 71%',71,1)}${bar('Plain breakout','2 of 5 · 40%',40,1)}</div></div>
-      <div class="card"><h2>Mistake tags</h2><div class="row">${['Early entry · 3','Ignored bias · 2','Moved stop · 1','Over-risked · 0'].map(x => `<span class="pill">${x}</span>`).join('')}</div></div>
-      <div class="card scroll"><h2>Trade log</h2><table><tr><th>Date</th><th>Setup</th><th>Entry mode</th><th>Result</th><th>Tag</th><th>Chart</th></tr>${[...S.log, ...base].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td class="${tone(r[3])}">${r[3]}</td><td>${r[4]}</td><td><button data-a="view" data-v="${r[0]} · ${r[1]}">View</button></td></tr>`).join('')}</table></div></div>
-      <aside class="card"><h2>Weekly review</h2><p class="mu">Sample of what the agent would write from your logs</p><p><b class="au">WHAT WORKED</b><br>Break and retest entries on New York opens won more often than plain breakouts. Trades that matched both H4 and H1 bias made up most of the wins.</p><p><b class="au">WHAT TO CUT</b><br>Both losses tagged early entry came on plain breakouts, taken before the box candle had closed. One loss came from trading against the H1 bias.</p><p><b class="au">FOCUS NEXT WEEK</b><br>Take only break and retest setups, and skip any setup with R:R under your ${S.set.rr} minimum. Re-test this rule on a backtest before going live.</p><div class="row"><button data-a="print">Export as PDF</button></div></aside></div>`;
+    const taken = S.log.filter(l => l.action === 'Taken'), won = taken.filter(l => l.result === 'TP2 reached').length, lost = taken.filter(l => l.result === 'Stop reached').length;
+    return `<div class="stack"><div><h1>Journal</h1><span class="mu">Your calls on live setups. Outcomes come from the price feed: TP2 or stop, whichever is reached first.</span></div>
+      <div class="fields">${[['Trades taken', taken.length, ''], ['Reached TP2', won, 'up'], ['Stopped', lost, 'dn'], ['Win rate', won + lost ? Math.round(won / (won + lost) * 100) + '%' : '—', 'au'], ['Skipped', S.log.length - taken.length, '']].map(([l, v, c]) => `<div class="card"><span class="mu">${l}</span><div class="count" style="color:var(--tx)"><span class="${c}">${v}</span></div></div>`).join('')}</div>
+      <div class="card scroll"><h2>Trade log</h2>${logTable(S.log)}</div><div class="row"><button data-a="print">Export as PDF</button></div></div>`;
   },
   rules() {
     const n = (k, l) => `<label class="f">${l}<input type="number" step="any" min="0" data-set="${k}" value="${S.set[k]}"></label>`;
-    return `<div class="stack"><div><h1>Risk and strategy settings</h1><span class="mu">The agent enforces these rules. It can block a trade, but it never overrides your decision to skip one.</span></div>
-      <div class="two"><div class="card"><h2>Risk limits</h2><div class="fields">${n('risk','Risk per trade (%)')}${n('daily','Daily loss limit (%)')}${n('max','Max trades per day')}${n('rr','Minimum R:R')}${n('spread','Max spread (points)')}</div>${sw('pause','Pause after 2 losses in a row')}${sw('news','Block entries near high-impact news')}${sw('warn','Warn when R:R is under the minimum')}</div>
-      <div class="card stack"><h2>Kim Box v5</h2><span class="mu">Box timeframe</span>${seg('set-tf', ['15M','30M','1H'], S.set.tf)}<span class="mu">Entry mode</span>${seg('set-mode', ['Breakout','Break and retest'], S.set.mode)}<span class="mu">Take profit measured from</span>${seg('set-from', ['Entry','Box edge'], S.set.from)}<div class="fields">${n('buf','SL buffer (pts)')}${n('tp1','TP1 (% of box)')}${n('tp2','TP2 (% of box)')}</div><span class="mu">Bias filter: H4 EMA 21/50 must agree with H1, and H1 with the M5 or M15 close.</span></div>
-      <div class="card"><h2>Sessions</h2><p class="mu">Opening hours in Uganda time (EAT)</p>${sw('asia','Asia · 03:00')}${sw('london','London · 10:00')}${sw('ny','New York · 16:00')}<p class="mu">Instruments</p><div class="row"><span class="pill gold">GER40</span><span class="pill">HK50</span></div></div>
-      <div class="card stack"><h2>Connections and mode</h2><div class="between"><span class="mu">Data source</span><span>Deriv API · not connected</span></div><div class="between"><span class="mu">Telegram alerts</span><span>Not connected</span></div><label class="f">Deriv API token<input type="password" disabled placeholder="Not collected on this website"></label><span class="mu">Your token belongs only on your own PC, never on a public site.</span><span class="mu">Account mode</span>${seg('acct', ['Demo','Live (locked)'], 'Demo', ['Live (locked)'])}<span class="mu">Chat brain</span>${seg('set-brain', ['Local on this PC','Cloud, pay per use'], S.set.brain)}</div></div>
-      <div class="row" style="justify-content:flex-end"><button data-a="reset">Reset to defaults</button><button class="gold" data-a="saverules">Save rules</button></div></div>`;
+    const t = (k, l) => `<label class="f">${l}<input type="time" data-time="${k}" value="${S.set[k]}"></label>`;
+    return `<div class="stack"><div><h1>Risk and strategy settings</h1><span class="mu">Changes apply to the live chart straight away and are saved on this device.</span></div>
+      <div class="two"><div class="card stack"><h2>Risk</h2><div class="fields">${n('balance','Account size ($)')}${n('risk','Risk per trade (%)')}${n('max','Max trades per day')}${n('rr','Minimum R:R')}</div>${sw('warn','Warn when R:R is under the minimum')}</div>
+      <div class="card stack"><h2>Kim Box v5</h2><span class="mu">Box timeframe</span>${seg('set-tf', ['15M','30M','1H'], S.set.tf)}<span class="mu">Entry mode</span>${seg('set-mode', ['Breakout','Break and retest'], S.set.mode)}<span class="mu">Take profit measured from</span>${seg('set-from', ['Entry','Box edge'], S.set.from)}<div class="fields">${n('buf','SL buffer (pts)')}${n('tp1','TP1 (% of box)')}${n('tp2','TP2 (% of box)')}</div></div>
+      <div class="card stack"><h2>Sessions</h2>${sw('asia','Asia')}${sw('london','London')}${sw('ny','New York')}<div class="fields">${t('tasia','Asia opens (EAT)')}${t('tlon','London opens (EAT)')}${t('tny','New York opens (EAT)')}</div><span class="mu">Uganda time does not shift, but London and New York do: in winter they open later than in summer.</span></div>
+      <div class="card stack"><h2>Connections</h2><div class="between"><span class="mu">Price data</span><span class="${up ? 'up' : 'dn'}">Deriv public feed · ${up ? 'connected' : 'reconnecting'}</span></div><div class="between"><span class="mu">Trading account</span><span>Not connected</span></div><span class="mu">No token is collected on this website. Deriv's prices here can differ from your MT5 or FOREX.com chart, so confirm levels on your broker before entering.</span></div></div>
+      <div class="row" style="justify-content:flex-end"><button data-a="reset">Reset to defaults</button></div></div>`;
   },
-  backtest: () => `<div class="card"><h1>Backtest</h1><p class="mu">Your mockup lists this section but has no screen for it yet. Send the design, or tell me what it should show.</p></div>`,
-  settings: () => `<div class="card"><h1>Settings</h1><p class="mu">Your mockup has no screen for this yet. Risk limits and connections are under Risk and rules.</p><button class="red" data-a="wipe">Reset the demo</button></div>`
+  backtest: () => SOON('Backtest', 'Not built yet. It can be added next, using the same live candle history.'),
+  settings: () => `<div class="card"><h1>Settings</h1><p class="mu">Risk limits and connections are under Risk and rules.</p><button class="red" data-a="wipe">Clear my journal and settings</button></div>`
 };
 const NAV = [['dashboard','Dashboard'],['chat','Chat'],['news','News'],['run','Run strategy'],['journal','Journal'],['backtest','Backtest'],['rules','Risk and rules'],['settings','Settings']];
 const page = () => PAGES[location.hash.slice(1)] ? location.hash.slice(1) : 'dashboard';
 function render() {
   const p = page();
-  $('#nav').innerHTML = NAV.map(([k, l]) => `<a href="#${k}" class="${k === p || (p === 'confirm' && k === 'run') ? 'on' : ''}">${l}</a>`).join('') +
-    `<div class="exec"><small class="mu">EXECUTION</small><button class="${S.exec === 'Alert, I decide' ? 'gold' : ''}" data-a="exec">Alert, I decide</button><button disabled>Auto-execute (locked)</button></div>`;
+  needAll(UI.sym);
+  if (p === 'run') Object.keys(SYMS).forEach(n => [300, 3600, 14400].forEach(g => need(n, g)));
+  S.log.filter(l => !l.result && l.side).forEach(l => { need(l.sym, 300); const h = hit(l.sym, l.side, l.stop, l.tp2, l.at); if (h) { l.result = h === 'target' ? 'TP2 reached' : 'Stop reached'; save(); } });
+  const typed = $('#main .ask input'), keep = typed && { v:typed.value, f:document.activeElement === typed };
+  const scroll = [...document.querySelectorAll('.scroll, .msgs')].map(e => [e.scrollLeft, e.scrollTop]);
+  $('#nav').innerHTML = NAV.map(([k, l]) => `<a href="#${k}" class="${k === p ? 'on' : ''}">${l}</a>`).join('') +
+    `<div class="exec"><small class="mu">EXECUTION</small><button class="gold">Alert, I decide</button><button disabled>Auto-execute (locked)</button></div>`;
   $('#main').innerHTML = PAGES[p]();
   $('#kill').textContent = S.killed ? 'Kill switch ON' : 'Kill switch';
   $('#kill').classList.toggle('on', S.killed);
-  document.querySelectorAll('.msgs').forEach(m => m.scrollTop = m.scrollHeight);
+  $('#feed').textContent = up ? 'Deriv connected' : 'Connecting to Deriv…';
+  $('#feed').className = 'pill ' + (up ? 'up' : 'dn');
+  document.querySelectorAll('.scroll, .msgs').forEach((e, i) => { const s = scroll[i]; if (s) { e.scrollLeft = s[0]; e.scrollTop = s[1]; } });
+  const box = $('#main .ask input'); if (box && keep) { box.value = keep.v; if (keep.f) box.focus(); }
   tick();
 }
+// redraw at most about once a second as prices arrive, and never while you are editing a setting
+let pending;
+function soon() { if (pending) return; pending = setTimeout(() => { pending = 0; const el = document.activeElement; if (el && el.matches('input[type=number], input[type=time]')) return soon(); render(); }, 900); }
 let tt;
 function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => el.hidden = true, 2800); }
-const now = () => new Date().toLocaleTimeString('en-GB', { timeZone:'Africa/Kampala', hour:'2-digit', minute:'2-digit' });
-const today = () => new Date().toLocaleDateString('en-GB', { timeZone:'Africa/Kampala', day:'numeric', month:'short' });
-function decide(result, setup = 'GER40 Buy') {
-  S.signals.unshift([now(), setup, result]);
-  S.log.unshift([`${today()} ${now()}`, setup, setup === 'GER40 Buy' ? S.set.mode : '—', result, 'None']);
-  if (/Taken|Approved/.test(result)) S.taken++; else S.skipped++;
+function record(action) {
+  const a = analyse(UI.sym); if (a.state !== 'ready' || S.log.some(l => l.id === a.id)) return false;
+  S.log.unshift({ id:a.id, at:Math.floor(Date.now() / 1000), sym:a.sym, side:a.side, stop:a.stop, tp2:a.tp2, action, result:'' });
+  return true;
 }
-function say(k, q) { CHAT[k].push(['me', q], ['a', reply(q)]); }
-const end = Date.now() + 272000;
+function say(k, q) { CHAT[k].push(['me', q], ['a', reply(q)]); setTimeout(() => document.querySelectorAll('.msgs').forEach(m => m.scrollTop = m.scrollHeight)); }
 function tick() {
   const cities = [['Kampala','Africa/Kampala'],['Hong Kong','Asia/Hong_Kong',9,16],['London','Europe/London',8,16],['New York','America/New_York',9,16]];
   $('#clocks').innerHTML = cities.map(([n, tz, from, to]) => {
@@ -288,61 +365,45 @@ function tick() {
     const open = from != null && wk && h >= from && h < to, hand = (a, l) => `<path d="M14 14L${14 + l * Math.sin(a)} ${14 - l * Math.cos(a)}"/>`;
     return `<div class="clock ${n === 'New York' ? 'hot' : ''}"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="${n === 'New York' ? '#D4AF37' : '#9A9DA8'}" stroke-width="1.6"><circle cx="14" cy="14" r="12.5"/>${hand((h % 12 + m / 60) * Math.PI / 6, 6)}${hand(m * Math.PI / 30, 9)}</svg><div><b>${n}</b><small>${t} · ${from == null ? 'local' : open ? 'open' : 'closed'}</small></div></div>`;
   }).join('');
-  const c = $('#count'); if (c) { const s = Math.max(0, Math.round((end - Date.now()) / 1000)); c.textContent = `${String(s / 60 | 0).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; if (!s && $('#hold')) $('#hold').disabled = true; }
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b) return;
   const a = b.dataset.a, v = b.dataset.v;
-  if (a === 'kill') { S.killed = !S.killed; if (S.killed) S.runs.forEach(r => r.on = false); toast(S.killed ? 'Kill switch on. All runs stopped.' : 'Kill switch reset. Resume runs yourself.'); }
-  else if (a === 'copy') { const p = plan(), t = `GER40 BUY · entry ${p.entry} · SL ${p.stop} · TP1 ${p.tp1} · TP2 ${p.tp2} · size ${p.size}/pt (sample)`; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Order details copied'), () => toast(t)); return; }
-  else if (a === 'take') { S.setup = 'Taken'; decide('Taken'); toast('Logged in your journal'); }
-  else if (a === 'skip') { S.setup = 'Skipped'; decide('Skipped'); toast('Skipped and logged'); }
-  else if (a === 'wait') { S.setup = 'Waiting for pullback'; toast('Waiting for a pullback to about 23,445'); }
-  else if (a === 'again') S.setup = 'waiting';
+  if (a === 'kill') { S.killed = !S.killed; toast(S.killed ? 'Kill switch on. Setups are muted.' : 'Kill switch off.'); }
+  else if (a === 'copy') { const p = analyse(UI.sym), t = `${p.sym} ${p.side} · entry ${px(p.entry)} · SL ${px(p.stop)} · TP1 ${px(p.tp1)} · TP2 ${px(p.tp2)} · size ${p.size}/pt`; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Order details copied'), () => toast(t)); return; }
+  else if (a === 'take') { if (record('Taken')) toast('Logged. Place the order on your broker yourself.'); }
+  else if (a === 'skip') { if (record('Skipped')) toast('Skipped and logged'); }
   else if (a === 'say') say(b.dataset.k, v);
-  else if (a === 'sym') UI.sym = v; else if (a === 'tf') UI.tf = v; else if (a === 'strat') UI.strat = v;
-  else if (a === 'pick') { UI.sel = v; if (page() !== 'chat') return; CHAT.huddle.push(['a', `You selected ${v}. Ask me what it means for this setup.`]); }
-  else if (a === 'market') UI.market = v; else if (a === 'period') UI.period = v;
-  else if (a === 'refresh') { toast('No news feed is connected yet. These are sample headlines.'); return; }
-  else if (a === 'discuss') say('news', `What does "${v}" mean for my setup?`);
+  else if (a === 'sym' || a === 'open') { UI.sym = v; UI.sel = null; CHAT.dash = []; CHAT.huddle = []; if (a === 'open') location.hash = 'dashboard'; }
+  else if (a === 'tf') { UI.tf = v; UI.sel = null; }
+  else if (a === 'pick') {
+    if (page() !== 'chat') return;
+    const c = v[0] === 'c' && candles(UI.sym, GRAN[UI.tf]).find(x => x.epoch === +v.slice(1)), n = analyse(UI.sym);
+    if (c) { UI.sel = c.epoch; CHAT.huddle.push(['a', `${UI.tf} candle at ${hhmm(c.epoch)}: open ${px(c.open)}, high ${px(c.high)}, low ${px(c.low)}, close ${px(c.close)}.${n.box ? (c.close > n.box.high ? ' It closed above the box.' : c.close < n.box.low ? ' It closed below the box.' : ' It closed inside the box range.') : ''}`]); }
+    else CHAT.huddle.push(['a', explain(n)]);
+  }
   else if (a === 'sw') S.set[v] = !S.set[v];
   else if (a.startsWith('set-')) S.set[a.slice(4)] = v;
-  else if (a === 'rs') S.run.s = v; else if (a === 'rp') S.run.p = v; else if (a === 'rm') S.run.m = v;
-  else if (a === 'rses') S.run.ses = S.run.ses.includes(v) ? S.run.ses.filter(x => x !== v) : [...S.run.ses, v];
-  else if (a === 'start') { S.runs.unshift({ s:S.run.s, p:S.run.p, m:S.run.m, on:true, today:'0 setups · 0 taken' }); toast('Demo run started (nothing is traded)'); }
-  else if (a === 'draft') toast('Draft saved on this device');
-  else if (a === 'toggle') S.runs[v].on = !S.runs[v].on;
-  else if (a === 'adjust') { const n = prompt('Stop loss price (below 23,452)', S.stop); if (n === null) return; const x = +String(n).replace(/,/g, ''); if (!(x > 23300 && x < 23452)) { toast('Enter a price between 23,300 and 23,452'); return; } S.stop = Math.round(x); }
-  else if (a === 'reject') { S.order = 'rejected'; decide('Rejected'); }
-  else if (a === 'neworder') { S.order = 'open'; S.stop = 23424; }
   else if (a === 'reset') { S.set = { ...DEF }; toast('Defaults restored'); }
-  else if (a === 'saverules') toast('Rules saved on this device');
-  else if (a === 'wipe') { S = JSON.parse(JSON.stringify(START)); toast('Demo reset'); }
-  else if (a === 'exec') S.exec = 'Alert, I decide';
+  else if (a === 'wipe') { S = JSON.parse(JSON.stringify(START)); toast('Cleared'); }
   else if (a === 'print') { print(); return; }
-  else if (a === 'view') { $('#dlg').innerHTML = `<h2>${esc(v)}</h2><p class="mu">Sample chart. Real screenshots arrive once the agent records trades.</p>${chart(false)}<form method="dialog"><p><button>Close</button></p></form>`; $('#dlg').showModal(); return; }
   save(); render();
 });
 document.addEventListener('change', e => {
-  const k = e.target.dataset.set, r = e.target.dataset.run; if (!k && !r) return;
+  const t = e.target.dataset.time; if (t) { if (e.target.value) S.set[t] = e.target.value; save(); render(); return; }
+  const k = e.target.dataset.set; if (!k) return;
   const v = parseFloat(e.target.value);
-  if (!(v >= 0) || (!v && (k === 'risk' || r === 'risk'))) { toast('Enter a number above zero'); render(); return; }
-  if (k) S.set[k] = v; else S.run[r] = v;
-  save(); if (r) render();
+  if (!(v >= 0) || (!v && /risk|balance|max/.test(k))) { toast('Enter a number above zero'); e.target.value = S.set[k]; return; }
+  S.set[k] = v; save(); soon();
 });
 document.addEventListener('submit', e => {
   const k = e.target.dataset.k; if (!k) return;
   e.preventDefault(); const q = e.target.querySelector('input').value.trim(); if (!q) return;
   say(k, q); render();
 });
-// hold to approve: 1.5 seconds, by mouse, touch or keyboard
-let ht;
-const holdStart = e => { const h = e.target.closest && e.target.closest('#hold'); if (!h || h.disabled || ht) return; h.classList.add('go'); ht = setTimeout(() => { ht = 0; S.order = 'approved on demo (simulated)'; decide('Approved (demo)'); save(); render(); }, 1500); };
-const holdEnd = () => { clearTimeout(ht); ht = 0; const h = $('#hold'); if (h) h.classList.remove('go'); };
-addEventListener('pointerdown', holdStart); addEventListener('pointerup', holdEnd); addEventListener('pointercancel', holdEnd);
-addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) holdStart(e); }); addEventListener('keyup', holdEnd);
-addEventListener('hashchange', () => { holdEnd(); render(); scrollTo(0, 0); });
+addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 setInterval(tick, 1000);
+connect();
 render();
 </script>
 </body>
