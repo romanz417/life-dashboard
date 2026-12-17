@@ -27,12 +27,23 @@
   .status { display:flex; align-items:center; gap:14px; margin-left:auto; flex-wrap:wrap; }
   .pill { border:1px solid var(--line); border-radius:99px; padding:4px 12px; font-size:12px; }
   .pill.gold { border-color:var(--gold); color:var(--gold); font-weight:700; }
-  .layout { display:grid; grid-template-columns:170px minmax(0,1fr); gap:14px; padding:14px; max-width:1500px; margin:0 auto; }
+  .layout { display:grid; grid-template-columns:var(--navw,170px) 14px minmax(0,1fr); padding:14px; }
+  main { min-width:0; }
   nav { display:flex; flex-direction:column; gap:4px; }
   nav a { padding:9px 12px; border-radius:9px; color:inherit; text-decoration:none; }
   nav a.on { background:var(--card2); color:var(--gold); font-weight:700; }
   nav .exec { display:flex; flex-direction:column; gap:8px; margin-top:16px; padding:10px; background:var(--card); border:1px solid var(--line); border-radius:12px; }
-  .cols { display:grid; grid-template-columns:minmax(0,1fr) 330px; gap:14px; align-items:start; }
+  .cols { display:grid; grid-template-columns:minmax(0,1fr) 14px var(--askw,330px); }
+  .cols > .stack, .cols > aside { align-self:start; }
+  .split { position:relative; cursor:col-resize; touch-action:none; user-select:none; }
+  .split::before { content:""; position:absolute; top:0; bottom:0; left:6px; width:2px; border-radius:2px; background:var(--line); }
+  .split:hover::before, .split:focus-visible::before, .split.drag::before { background:var(--gold); }
+  .split button { position:sticky; top:42vh; display:block; width:14px; height:46px; margin-top:40px; padding:0; border-radius:7px; border-color:var(--gold); background:var(--card2); color:var(--gold); font-size:12px; line-height:1; cursor:pointer; z-index:2; }
+  body.resizing { cursor:col-resize; user-select:none; }
+  .chartbox { min-width:0; margin-top:12px; }
+  .chartbox svg.chart { margin-top:0; }
+  @media (min-width:721px) { body.nonav .layout { grid-template-columns:0 14px minmax(0,1fr); } body.nonav nav { display:none; } body.nonav main { grid-column:3; } body.nonav .split.l { grid-column:2; } }
+  @media (min-width:1101px) { body.noask .cols { grid-template-columns:minmax(0,1fr) 14px; } body.noask .cols > aside { display:none; } }
   .stack { display:flex; flex-direction:column; gap:14px; min-width:0; }
   .two { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; min-width:0; }
@@ -71,9 +82,9 @@
   dialog { background:var(--card); color:var(--tx); border:1px solid var(--gold); border-radius:14px; width:min(640px, 94vw); }
   dialog::backdrop { background:rgba(0,0,0,.7); }
   .back { color:var(--gold); text-decoration:none; font-weight:700; }
-  @media (max-width:1100px) { .cols { grid-template-columns:1fr; } }
-  @media (max-width:720px) { .layout { grid-template-columns:minmax(0,1fr); } nav { flex-direction:row; overflow-x:auto; } nav a { white-space:nowrap; } nav .exec { display:none; } .two { grid-template-columns:1fr; } .clocks { margin:0; gap:12px; } .status { margin-left:0; } }
-  @media print { header, nav, button, .ask { display:none !important; } .layout { display:block; } body { background:#fff; color:#000; } .card { background:#fff; margin-bottom:10px; } .msg { background:#fff; } }
+  @media (max-width:1100px) { .cols { grid-template-columns:1fr; gap:14px; } .split.r, .wide.r { display:none; } }
+  @media (max-width:720px) { .layout { grid-template-columns:minmax(0,1fr); gap:14px; } .split, .wide { display:none; } nav { flex-direction:row; overflow-x:auto; } nav a { white-space:nowrap; } nav .exec { display:none; } .two { grid-template-columns:1fr; } .clocks { margin:0; gap:12px; } .status { margin-left:0; } }
+  @media print { header, nav, button, .ask, .split { display:none !important; } .layout { display:block; } body { background:#fff; color:#000; } .card { background:#fff; margin-bottom:10px; } .msg { background:#fff; } }
 </style>
 </head>
 <body>
@@ -85,6 +96,7 @@
 </header>
 <div class="layout">
   <nav id="nav" aria-label="Trading agent sections"></nav>
+  <div class="split l" data-split="nav" role="separator" aria-orientation="vertical" aria-label="Resize menu" tabindex="0"><button data-a="panel" data-v="nav" aria-label="Show or hide menu"></button></div>
   <main id="main"></main>
 </div>
 <div id="toast" role="status" hidden></div>
@@ -244,28 +256,30 @@ const seg = (act, list, cur, off = []) => `<div class="row">${list.map(x => `<bu
 
 
 // ---- chart (live candles) ----
-function chart(a, ring) {
+const chart = (a, ring) => `<div class="chartbox"${ring ? ' data-ring="1"' : ''}></div>`;
+function drawChart(a, ring, W) {
   const all = candles(UI.sym, GRAN[UI.tf]);
   if (!all.length) { const d = DATA[key(UI.sym, GRAN[UI.tf])]; return `<p class="mu" style="padding:60px 0;text-align:center">${d && d.err ? esc(d.err) : 'Loading ' + UI.sym + ' candles…'}</p>`; }
-  const c = all.slice(-60), box = a.box && GRAN[UI.tf] <= 1800 ? a.box : null;
+  const H = Math.round(Math.max(280, Math.min(560, innerHeight * .55, W * .62))), R = 86;
+  const c = all.slice(-Math.max(36, Math.floor((W - R - 8) / 8.6))), step = (W - R - 8) / c.length, bw = Math.max(2, Math.min(11, step * .68)), box = a.box && GRAN[UI.tf] <= 1800 ? a.box : null;
   const levels = a.entry && box ? [[a.tp2,'#5BE3A4','TP2'],[a.tp1,'#5BE3A4','TP1'],[a.entry,'#EDEBE4','Entry'],[a.stop,'#FF6B6B','Stop']] : [];
   const vals = c.flatMap(x => [x.high, x.low]).concat(levels.map(l => l[0]), box ? [box.high, box.low] : []);
-  const hi = Math.max(...vals), lo = Math.min(...vals), Y = v => 14 + (hi - v) / ((hi - lo) || 1) * 244, X = i => 8 + i * 8.6;
+  const hi = Math.max(...vals), lo = Math.min(...vals), Y = v => 14 + (hi - v) / ((hi - lo) || 1) * (H - 46), X = i => 8 + step / 2 + i * step, end = W - R;
   let g = '';
   if (box) {
     const i0 = Math.max(0, c.findIndex(x => x.epoch >= box.at));
-    if (c[c.length - 1].epoch >= box.at) g += `<rect x="${X(i0) - 4}" y="${Y(box.high)}" width="${525 - X(i0)}" height="${Y(box.low) - Y(box.high)}" fill="rgba(212,175,55,.09)" stroke="#D4AF37" stroke-dasharray="4 4" class="hit" data-a="pick" data-v="box"/><text x="${X(i0)}" y="${Y(box.high) - 3}" fill="#D4AF37" font-size="9" font-weight="700">${box.name.toUpperCase()} BOX · ${S.set.tf}</text>`;
+    if (c[c.length - 1].epoch >= box.at) g += `<rect x="${X(i0) - step / 2}" y="${Y(box.high)}" width="${Math.max(0, end - X(i0))}" height="${Y(box.low) - Y(box.high)}" fill="rgba(212,175,55,.09)" stroke="#D4AF37" stroke-dasharray="4 4" class="hit" data-a="pick" data-v="box"/><text x="${X(i0)}" y="${Y(box.high) - 3}" fill="#D4AF37" font-size="9" font-weight="700">${box.name.toUpperCase()} BOX · ${S.set.tf}</text>`;
   }
-  levels.forEach(([v, col, n]) => g += `<g class="hit" data-a="pick" data-v="${n}"><path d="M8 ${Y(v)}H532" stroke="${col}" stroke-dasharray="6 5" opacity=".75"/><text x="538" y="${Y(v) + 3}" font-size="9.5" fill="${col}">${n} ${px(v)}</text></g>`);
+  levels.forEach(([v, col, n]) => g += `<g class="hit" data-a="pick" data-v="${n}"><path d="M8 ${Y(v)}H${end}" stroke="${col}" stroke-dasharray="6 5" opacity=".75"/><text x="${end + 6}" y="${Y(v) + 3}" font-size="10" fill="${col}">${n} ${px(v)}</text></g>`);
   c.forEach((x, i) => {
     const col = x.close >= x.open ? '#5BE3A4' : '#FF6B6B';
-    g += `<g class="hit" data-a="pick" data-v="c${x.epoch}"><rect x="${X(i) - 4}" y="0" width="8" height="272" fill="transparent"/><path d="M${X(i)} ${Y(x.high)}V${Y(x.low)}" stroke="${col}"/><rect x="${X(i) - 3}" y="${Y(Math.max(x.open, x.close))}" width="6" height="${Math.max(1, Math.abs(Y(x.open) - Y(x.close)))}" fill="${col}"/></g>`;
+    g += `<g class="hit" data-a="pick" data-v="c${x.epoch}"><rect x="${X(i) - step / 2}" y="0" width="${step}" height="${H - 18}" fill="transparent"/><path d="M${X(i)} ${Y(x.high)}V${Y(x.low)}" stroke="${col}"/><rect x="${X(i) - bw / 2}" y="${Y(Math.max(x.open, x.close))}" width="${bw}" height="${Math.max(1, Math.abs(Y(x.open) - Y(x.close)))}" fill="${col}"/></g>`;
     if (ring && UI.sel === x.epoch) g += `<ellipse cx="${X(i)}" cy="${(Y(x.high) + Y(x.low)) / 2}" rx="11" ry="${(Y(x.low) - Y(x.high)) / 2 + 8}" fill="none" stroke="#fff" stroke-dasharray="4 3" pointer-events="none"/>`;
   });
   const last = c[c.length - 1];
-  if (!levels.length) g += `<text x="538" y="${Y(last.close) + 3}" font-size="10" fill="#EDEBE4">${px(last.close)}</text>`;
-  [0, 20, 40, c.length - 1].filter(i => c[i]).forEach(i => g += `<text x="${X(i)}" y="284" font-size="8.5" fill="#9A9DA8" text-anchor="middle">${GRAN[UI.tf] >= 3600 ? eat(c[i].epoch, { day:'numeric', month:'short' }) : hhmm(c[i].epoch)}</text>`);
-  return `<svg class="chart" viewBox="0 0 614 290" role="img" aria-label="${UI.sym} ${UI.tf} live candle chart">${g}</svg>`;
+  if (!levels.length) g += `<text x="${end + 6}" y="${Y(last.close) + 3}" font-size="10" fill="#EDEBE4">${px(last.close)}</text>`;
+  [...new Set([0, .25, .5, .75, 1].map(f => Math.round(f * (c.length - 1))))].forEach(i => g += `<text x="${Math.max(24, X(i))}" y="${H - 6}" font-size="8.5" fill="#9A9DA8" text-anchor="middle">${GRAN[UI.tf] >= 3600 ? eat(c[i].epoch, { day:'numeric', month:'short' }) : hhmm(c[i].epoch)}</text>`);
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${UI.sym} ${UI.tf} live candle chart">${g}</svg>`;
 }
 function feedNote() {
   const d = DATA[key(UI.sym, GRAN[UI.tf])], c = d && d.c[d.c.length - 1];
@@ -273,7 +287,7 @@ function feedNote() {
   if (!c) return '<span class="tag">Loading…</span>';
   return d.live ? `<span class="tag up">&#9679; LIVE ${px(c.close)}</span>` : `<span class="tag">${d.closed ? 'MARKET CLOSED' : 'PAUSED'} · last ${eat(c.epoch, { weekday:'short', hour:'2-digit', minute:'2-digit' })}</span>`;
 }
-const chartHead = () => `<div class="between">${seg('sym', Object.keys(SYMS), UI.sym)}<div class="row">${feedNote()}${seg('tf', Object.keys(GRAN), UI.tf)}</div></div>`;
+const chartHead = () => `<div class="between">${seg('sym', Object.keys(SYMS), UI.sym)}<div class="row">${feedNote()}${seg('tf', Object.keys(GRAN), UI.tf)}<button class="wide r" data-a="wide">${ui().nav || ui().ask ? 'Restore panels' : 'Full-width chart'}</button></div></div>`;
 function actions(a) {
   if (S.killed) return '<span class="dn">Kill switch is on.</span>';
   const done = a.id && S.log.find(l => l.id === a.id);
@@ -297,13 +311,13 @@ const PAGES = {
         ${a.entry ? `<dl><dt>Signal</dt><dd>${eat(a.time, { weekday:'short', hour:'2-digit', minute:'2-digit' })}</dd><dt>Entry</dt><dd>${px(a.entry)}</dd><dt>Stop loss</dt><dd class="dn">${px(a.stop)} (${px(a.dist)} pts)</dd><dt>TP1</dt><dd class="up">${px(a.tp1)}</dd><dt>TP2</dt><dd class="up">${px(a.tp2)}</dd><dt>R:R to TP2</dt><dd class="${a.rr < S.set.rr ? 'dn' : 'up'}">${a.rr}${a.rr < S.set.rr && S.set.warn ? ` · below ${S.set.rr}` : ''}</dd><dt>Risk</dt><dd>${S.set.risk}% · $${fmt(a.money)}</dd><dt>Size</dt><dd>${a.size} per point</dd></dl>` : '<p class="mu">Entry, stop and targets appear when a signal prints.</p>'}</div>
       <div class="card"><h2>Today</h2><div class="between mu"><span>Trades marked taken</span><span>${takenToday()} of ${S.set.max}</span></div><div class="bar"><i style="width:${Math.min(100, takenToday() / S.set.max * 100)}%"></i></div>${checkList(a)}<p class="mu">News is not connected. Check the calendar yourself.</p></div></div>
       <div class="card scroll"><h2>Your recent calls</h2>${logTable(S.log.slice(0, 5))}</div></div>
-      <aside class="card"><h2>Ask the agent</h2><p class="mu">Talking about: ${UI.sym} · Kim Box v5</p>${chat('dash', ['Size my position','Explain Kim Box','What could go wrong?'], 'Ask about this setup', explain(a))}</aside></div>`;
+      ${SPLIT}<aside class="card"><h2>Ask the agent</h2><p class="mu">Talking about: ${UI.sym} · Kim Box v5</p>${chat('dash', ['Size my position','Explain Kim Box','What could go wrong?'], 'Ask about this setup', explain(a))}</aside></div>`;
   },
   chat() {
     const a = analyse(UI.sym);
     return `<div class="cols"><div class="stack"><div class="card">${chartHead()}${chart(a, true)}<p class="mu">Click any candle or level to ask about it.</p></div>
       <div class="two"><div class="card"><h2>Before you place it</h2>${checkList(a)}</div><div class="card hi"><h2>Your call</h2><p class="mu">The agent never places a trade for you.</p><p>${STATE[a.state]}</p>${actions(a)}</div></div></div>
-      <aside class="card hi"><div class="between"><h2>Pre-trade huddle</h2>${feedNote()}</div><p class="mu">Answers are scripted from the live numbers.</p>${chat('huddle', ['What could go wrong?','Explain Kim Box','Size my position'], 'Ask about the chart or the setup', explain(a))}</aside></div>`;
+      ${SPLIT}<aside class="card hi"><div class="between"><h2>Pre-trade huddle</h2>${feedNote()}</div><p class="mu">Answers are scripted from the live numbers.</p>${chat('huddle', ['What could go wrong?','Explain Kim Box','Size my position'], 'Ask about the chart or the setup', explain(a))}</aside></div>`;
   },
   news: () => SOON('News and fundamentals', 'No news or economic-calendar feed is connected yet, so nothing is shown here. Your daily trading brief stays in Life Hack under Work &amp; Career, Trading.'),
   run() {
@@ -337,11 +351,14 @@ function render() {
   needAll(UI.sym);
   if (p === 'run') Object.keys(SYMS).forEach(n => [300, 3600, 14400].forEach(g => need(n, g)));
   S.log.filter(l => !l.result && l.side).forEach(l => { need(l.sym, 300); const h = hit(l.sym, l.side, l.stop, l.tp2, l.at); if (h) { l.result = h === 'target' ? 'TP2 reached' : 'Stop reached'; save(); } });
+  const onSplit = document.activeElement && document.activeElement.closest('#main .split');
   const typed = $('#main .ask input'), keep = typed && { v:typed.value, f:document.activeElement === typed };
   const scroll = [...document.querySelectorAll('.scroll, .msgs')].map(e => [e.scrollLeft, e.scrollTop]);
   $('#nav').innerHTML = NAV.map(([k, l]) => `<a href="#${k}" class="${k === p ? 'on' : ''}">${l}</a>`).join('') +
     `<div class="exec"><small class="mu">EXECUTION</small><button class="gold">Alert, I decide</button><button disabled>Auto-execute (locked)</button></div>`;
   $('#main').innerHTML = PAGES[p]();
+  applyLayout(); paint();
+  if (onSplit) $('#main .split').focus();
   $('#kill').textContent = S.killed ? 'Kill switch ON' : 'Kill switch';
   $('#kill').classList.toggle('on', S.killed);
   $('#feed').textContent = up ? 'Deriv connected' : 'Connecting to Deriv…';
@@ -350,6 +367,52 @@ function render() {
   const box = $('#main .ask input'); if (box && keep) { box.value = keep.v; if (keep.f) box.focus(); }
   tick();
 }
+// ---- adjustable side panels ----
+const LIMIT = { nav: [130, 300, 170], ask: [260, 640, 330] };   // min, max, default width
+const ui = () => S.ui || (S.ui = {});                            // ui().nav / ui().ask = hidden
+const SPLIT = '<div class="split r" data-split="ask" role="separator" aria-orientation="vertical" aria-label="Resize side panel" tabindex="0"><button data-a="panel" data-v="ask" aria-label="Show or hide side panel"></button></div>';
+function setWidth(k, w) {
+  const [min, max] = LIMIT[k];
+  ui()[k + 'w'] = Math.round(Math.max(min, Math.min(max, k === 'ask' ? innerWidth * .5 : max, w)));
+}
+function paint() {
+  document.querySelectorAll('.chartbox').forEach(el => { if (el.clientWidth) el.innerHTML = drawChart(analyse(UI.sym), !!el.dataset.ring, el.clientWidth); });
+}
+function applyLayout() {
+  const u = ui();
+  for (const k in LIMIT) document.documentElement.style.setProperty(`--${k}w`, (u[k + 'w'] || LIMIT[k][2]) + 'px');
+  document.body.classList.toggle('nonav', !!u.nav);
+  document.body.classList.toggle('noask', !!u.ask);
+  document.querySelectorAll('.split').forEach(el => { const k = el.dataset.split; el.firstElementChild.textContent = (k === 'nav') === !u[k] ? '\u2039' : '\u203a'; });
+}
+let drag, raf;
+const repaint = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); }); };
+document.addEventListener('pointerdown', e => {
+  const s = e.target.closest('.split'); if (!s || e.target.closest('button') || ui()[s.dataset.split]) return;
+  e.preventDefault();
+  const k = s.dataset.split, panel = k === 'nav' ? $('#nav') : $('#main aside');
+  drag = { k, x: e.clientX, w: panel.getBoundingClientRect().width };
+  s.classList.add('drag'); document.body.classList.add('resizing');
+});
+document.addEventListener('pointermove', e => {
+  if (!drag) return;
+  setWidth(drag.k, drag.w + (drag.k === 'nav' ? 1 : -1) * (e.clientX - drag.x)); applyLayout(); repaint();
+});
+const stopDrag = () => { if (!drag) return; drag = null; document.body.classList.remove('resizing'); document.querySelectorAll('.split.drag').forEach(s => s.classList.remove('drag')); save(); };
+document.addEventListener('pointerup', stopDrag);
+document.addEventListener('pointercancel', stopDrag);
+document.addEventListener('dblclick', e => {
+  const s = e.target.closest('.split'); if (!s || e.target.closest('button')) return;
+  delete ui()[s.dataset.split + 'w']; save(); applyLayout(); paint();
+});
+document.addEventListener('keydown', e => {
+  const s = e.target.closest('.split'); if (!s || !/^Arrow(Left|Right)$/.test(e.key)) return;
+  e.preventDefault();
+  const k = s.dataset.split, d = (e.key === 'ArrowRight' ? 20 : -20) * (k === 'nav' ? 1 : -1);
+  setWidth(k, (ui()[k + 'w'] || LIMIT[k][2]) + d); save(); applyLayout(); paint();
+});
+addEventListener('resize', repaint);
+
 // redraw at most about once a second as prices arrive, and never while you are editing a setting
 let pending;
 function soon() { if (pending) return; pending = setTimeout(() => { pending = 0; const el = document.activeElement; if (el && el.matches('input[type=number], input[type=time]')) return soon(); render(); }, 900); }
@@ -386,6 +449,8 @@ document.addEventListener('click', e => {
     if (c) { UI.sel = c.epoch; CHAT.huddle.push(['a', `${UI.tf} candle at ${hhmm(c.epoch)}: open ${px(c.open)}, high ${px(c.high)}, low ${px(c.low)}, close ${px(c.close)}.${n.box ? (c.close > n.box.high ? ' It closed above the box.' : c.close < n.box.low ? ' It closed below the box.' : ' It closed inside the box range.') : ''}`]); }
     else CHAT.huddle.push(['a', explain(n)]);
   }
+  else if (a === 'panel') ui()[v] = !ui()[v];
+  else if (a === 'wide') { const u = ui(), back = u.nav || u.ask; u.nav = u.ask = !back; }
   else if (a === 'sw') S.set[v] = !S.set[v];
   else if (a.startsWith('set-')) S.set[a.slice(4)] = v;
   else if (a === 'reset') { S.set = { ...DEF }; toast('Defaults restored'); }
