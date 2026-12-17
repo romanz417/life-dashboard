@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0D0E12">
+<title>Romanz Trading Agent · Life Hack</title>
+<style>
+  :root { --bg:#0D0E12; --bar:#121318; --card:#16181E; --card2:#1D1F27; --line:#282B35; --tx:#EDEBE4; --mu:#9A9DA8; --gold:#D4AF37; --up:#5BE3A4; --dn:#FF6B6B; --mono:'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--tx); font:14px/1.5 Inter, system-ui, -apple-system, Segoe UI, sans-serif; }
+  button, input, textarea { font:inherit; color:inherit; }
+  button { cursor:pointer; background:transparent; border:1px solid var(--line); border-radius:10px; padding:9px 14px; }
+  button:hover:not(:disabled) { border-color:var(--gold); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  button:focus-visible, a:focus-visible, input:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+  button.on { border-color:var(--gold); color:var(--gold); background:rgba(212,175,55,.1); }
+  button.gold { background:var(--gold); border-color:var(--gold); color:#17130A; font-weight:700; }
+  button.red { color:var(--dn); border-color:rgba(255,107,107,.6); }
+  header { display:flex; flex-wrap:wrap; align-items:center; gap:12px 24px; padding:10px 18px; background:var(--bar); border-bottom:1px solid var(--line); }
+  .brand { display:flex; align-items:center; gap:12px; }
+  .brand i { display:grid; place-items:center; width:36px; height:36px; border-radius:10px; background:var(--gold); }
+  .brand b { display:block; font-size:16px; } .brand small, .mu { color:var(--mu); }
+  .clocks { display:flex; gap:20px; margin:0 auto; flex-wrap:wrap; }
+  .clock { display:flex; align-items:center; gap:8px; font-size:12px; line-height:1.3; } .clock small { display:block; color:var(--mu); }
+  .clock.hot b { color:var(--gold); }
+  .status { display:flex; align-items:center; gap:14px; margin-left:auto; flex-wrap:wrap; }
+  .pill { border:1px solid var(--line); border-radius:99px; padding:4px 12px; font-size:12px; }
+  .pill.gold { border-color:var(--gold); color:var(--gold); font-weight:700; }
+  .layout { display:grid; grid-template-columns:170px minmax(0,1fr); gap:14px; padding:14px; max-width:1500px; margin:0 auto; }
+  nav { display:flex; flex-direction:column; gap:4px; }
+  nav a { padding:9px 12px; border-radius:9px; color:inherit; text-decoration:none; }
+  nav a.on { background:var(--card2); color:var(--gold); font-weight:700; }
+  nav .exec { display:flex; flex-direction:column; gap:8px; margin-top:16px; padding:10px; background:var(--card); border:1px solid var(--line); border-radius:12px; }
+  .cols { display:grid; grid-template-columns:minmax(0,1fr) 330px; gap:14px; align-items:start; }
+  .stack { display:flex; flex-direction:column; gap:14px; min-width:0; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; min-width:0; }
+  .card.hi { border-color:var(--gold); }
+  h1 { margin:0; font-size:21px; } h2 { margin:0 0 10px; font-size:14px; }
+  .row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  .between { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+  .tag { border:1px dashed var(--line); border-radius:8px; padding:3px 9px; font-size:11px; color:var(--mu); letter-spacing:.06em; }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:7px 14px; margin:10px 0 0; } dt { color:var(--mu); } dd { margin:0; text-align:right; font-family:var(--mono); font-size:13px; }
+  .up { color:var(--up); } .dn { color:var(--dn); } .au { color:var(--gold); }
+  .bar { height:6px; border-radius:9px; background:var(--line); overflow:hidden; margin:4px 0 8px; } .bar i { display:block; height:100%; background:var(--gold); }
+  .scroll { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; } th { color:var(--mu); font-weight:500; font-size:12px; text-align:left; } th, td { padding:9px 8px 9px 0; border-bottom:1px solid var(--line); }
+  svg.chart { display:block; width:100%; height:auto; background:#111217; border-radius:10px; margin-top:12px; }
+  svg.chart .hit { cursor:pointer; }
+  .chat { display:flex; flex-direction:column; gap:10px; }
+  .msgs { display:flex; flex-direction:column; gap:10px; max-height:430px; overflow-y:auto; }
+  .msg { background:var(--card2); border-radius:12px; padding:9px 12px; max-width:94%; }
+  .msg b { display:block; color:var(--gold); font-size:11px; letter-spacing:.08em; }
+  .msg.me { align-self:flex-end; background:#282B35; }
+  input[type=text], input[type=number], input[type=password] { width:100%; background:#111217; border:1px solid var(--line); border-radius:10px; padding:9px 12px; }
+  .ask { display:flex; gap:8px; }
+  .fields { display:grid; grid-template-columns:repeat(auto-fit, minmax(120px,1fr)); gap:10px; }
+  label.f { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--mu); } label.f input { color:var(--tx); font-family:var(--mono); }
+  .sw { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:9px 0; border-bottom:1px solid var(--line); }
+  .sw button[role=switch] { width:42px; height:24px; padding:0; border-radius:99px; position:relative; flex:none; background:var(--line); }
+  .sw button[role=switch]::after { content:""; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%; background:#EDEBE4; transition:left .15s; }
+  .sw button[aria-checked=true] { background:var(--gold); } .sw button[aria-checked=true]::after { left:21px; background:#17130A; }
+  .modes button { display:block; width:100%; text-align:left; margin-top:8px; } .modes small { display:block; color:var(--mu); }
+  .hold { position:relative; overflow:hidden; flex:2 1 240px; user-select:none; touch-action:none; }
+  .hold i { position:absolute; inset:0 auto 0 0; width:0; background:rgba(255,255,255,.45); }
+  .hold.go i { width:100%; transition:width 1.5s linear; }
+  .hold span { position:relative; }
+  .count { font:700 26px var(--mono); color:var(--gold); }
+  #toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:var(--card2); border:1px solid var(--gold); border-radius:12px; padding:10px 16px; z-index:9; max-width:92vw; }
+  dialog { background:var(--card); color:var(--tx); border:1px solid var(--gold); border-radius:14px; width:min(640px, 94vw); }
+  dialog::backdrop { background:rgba(0,0,0,.7); }
+  .back { color:var(--gold); text-decoration:none; font-weight:700; }
+  @media (max-width:1100px) { .cols { grid-template-columns:1fr; } }
+  @media (max-width:720px) { .layout { grid-template-columns:minmax(0,1fr); } nav { flex-direction:row; overflow-x:auto; } nav a { white-space:nowrap; } nav .exec { display:none; } .two { grid-template-columns:1fr; } .clocks { margin:0; gap:12px; } .status { margin-left:0; } }
+  @media print { header, nav, button, .ask { display:none !important; } .layout { display:block; } body { background:#fff; color:#000; } .card { background:#fff; margin-bottom:10px; } .msg { background:#fff; } }
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="index.html#home">&larr; Life Hack</a>
+  <div class="brand"><i aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="#17130A" stroke="#17130A" stroke-width="2"><path d="M7 3v18M17 3v18"/><rect x="5" y="8" width="4" height="9"/><rect x="15" y="6" width="4" height="9"/></svg></i><div><b>Romanz Trading Agent</b><small>Demo preview · sample data</small></div></div>
+  <div class="clocks" id="clocks"></div>
+  <div class="status"><span class="pill gold">DEMO MODE</span><span class="pill">Deriv not connected yet</span><button class="red" id="kill" data-a="kill">Kill switch</button></div>
+</header>
+<div class="layout">
+  <nav id="nav" aria-label="Trading agent sections"></nav>
+  <main id="main"></main>
+</div>
+<div id="toast" role="status" hidden></div>
+<dialog id="dlg"></dialog>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+const fmt = n => Math.round(n).toLocaleString('en-US');
+const ACCOUNT = 10000;
+const DEF = { risk:1, daily:2, max:3, rr:1, spread:3, buf:20, tp1:50, tp2:100, pause:true, news:true, warn:true, tf:'15M', mode:'Break and retest', from:'Entry', brain:'Cloud, pay per use', asia:false, london:true, ny:true, tnews:true, tbrief:true, tbreak:false };
+const START = {
+  set: { ...DEF }, exec:'Alert, I decide', killed:false, setup:'waiting',
+  signals: [['16:42','GER40 Buy','Awaiting you'],['10:35','GER40 Sell','Skipped: bias mismatch'],['Yest. 16:41','GER40 Buy','TP1 hit'],['Yest. 10:20','GER40 Sell','Stopped out']],
+  runs: [{ s:'EMA + Fractals v4', p:'GER40', m:'Confirm each trade', on:true, today:'1 setup · 0 taken' }, { s:'Kim Box v5', p:'GER40', m:'Alert only', on:true, today:'2 setups · 0 taken' }, { s:'Inside Bar', p:'HK50', m:'Alert only', on:false, today:'None' }],
+  run: { s:'EMA + Fractals v4', p:'GER40', ses:['London · 10:00','New York · 16:00'], risk:1, daily:2, max:3, open:1, rr:1, m:'Confirm each trade' },
+  log: [], taken:0, skipped:0, order:'open', stop:23424
+};
+let S = JSON.parse(JSON.stringify(START));
+try { const v = JSON.parse(localStorage.getItem('lh-companion')); if (v) S = Object.assign(S, v); } catch (_) {}
+const save = () => { try { localStorage.setItem('lh-companion', JSON.stringify(S)); } catch (_) {} };
+const UI = { sym:'GER40', tf:'M5', strat:'Kim Box v5', sel:'M5 retest candle', period:'This week', market:'All my markets' };
+const CHAT = {
+  dash: [['me','Why this entry?'],['a','Kim Box break and retest. The 15M opening box for New York is 23,400 to 23,442. M5 closed above it, pulled back to the top edge, then confirmed with another close above. H4 and H1 bias are both bullish, so it matches your filter.'],['me','What invalidates it?'],['a','An M5 close back inside the box cancels the breakout, and a close below 23,400 flips the bias. One flag: the stop is 80 points away but TP2 is only 42, so R:R is 0.5, under your 1.0 minimum. I would skip this one or tighten the stop buffer.']],
+  huddle: [['a','Kim Box buy setup on GER40. Price broke above the box, pulled back to its top edge, and closed back above. Ask me anything about it.'],['me','What is that retest candle telling us?'],['a','The candle I ringed touched the box high at 23,442 and held. Sellers tried to push it back inside and failed, which is what a clean retest looks like.'],['me','Then why not take it?'],['a','The pattern is good, the price is the problem. Price is 15 points past your entry, so the stop is 80 away for a 42-point TP2. That is R:R 0.5, under your 1.0 rule. I would wait for a pullback to about 23,445, or skip. Your call.']],
+  news: [['me',"How does today's news change my GER40 buy?"],['a','Your Kim Box buy is bullish on the chart, but the euro-area growth headline leans the other way, and the 16:30 jobs report sits close to the New York open. I would not hold it through 16:15. Want to wait for the retest, or skip until after the data?']],
+  order: [['a','The EMA is green and price is above it. A buy fractal printed on the last candle, and the take profit is the distance between the buy and sell fractals that set it up. All checks pass, including R:R of 1.4.'],['me','What is the main risk here?'],['a','Price has crossed the EMA several times in the last hour, which is the choppy pattern your v4 rules try to skip. It passed the filter, but only just. Reject it if you want to be stricter.']]
+};
+// Scripted replies: a real chat brain is not connected in this preview
+function reply(q) {
+  const p = plan(), t = q.toLowerCase();
+  if (/size|position|lot/.test(t)) return `Risking ${S.set.risk}% of a $${fmt(ACCOUNT)} demo account is $${fmt(p.money)}. With an ${p.dist}-point stop that is ${p.size} per point.`;
+  if (/wrong|risk|invalid/.test(t)) return 'An M5 close back inside the box cancels the breakout. The 16:30 jobs report can also move price sharply through your stop level.';
+  if (/kim|box/.test(t)) return `Kim Box marks the ${S.set.tf} opening candle of the session. You trade the ${S.set.mode.toLowerCase()} out of that box, with H4 and H1 bias agreeing.`;
+  if (/stop|tighten/.test(t)) return `The stop sits at 23,380, which is the box low minus your ${DEF.buf}-point buffer. Tightening it improves R:R but raises the chance of being clipped on a retest.`;
+  if (/journal/.test(t)) return 'Use Mark as taken or Skip and it goes into your journal.';
+  if (/week/.test(t)) return 'Break and retest beat plain breakouts this week (71% against 40% in the sample). Early entry was your most common mistake.';
+  if (/news|headline|jobs|data/.test(t)) return 'The high-impact events today are the 11:00 inflation estimate and the 16:30 jobs report. Entries pause 15 minutes either side.';
+  return 'This preview has scripted answers only. Try asking about size, risk, the stop, Kim Box, the news or your week. A real agent would be connected in a later step.';
+}
+const chat = (k, chips = [], ph = 'Ask the agent') => `<div class="chat"><div class="msgs">${CHAT[k].map(([w, t]) => `<div class="msg ${w === 'me' ? 'me' : ''}">${w === 'me' ? '' : '<b>AGENT</b>'}${esc(t)}</div>`).join('')}</div>
+  <div class="row">${chips.map(c => `<button data-a="say" data-k="${k}" data-v="${c}">${c}</button>`).join('')}</div>
+  <form class="ask" data-k="${k}"><input type="text" aria-label="${ph}" placeholder="${ph}" maxlength="200"><button class="gold" type="submit" aria-label="Send">&#10148;</button></form></div>`;
+function plan() {
+  const s = S.set, entry = 23460, stop = 23380, box = 42, dist = entry - stop;
+  const base = s.from === 'Entry' ? entry : 23442, tp1 = Math.round(base + box * s.tp1 / 100), tp2 = Math.round(base + box * s.tp2 / 100);
+  const money = ACCOUNT * s.risk / 100;
+  return { entry, stop, dist, tp1, tp2, money, size:(money / dist).toFixed(2), rr:((tp2 - entry) / dist).toFixed(1) };
+}
+const sw = (k, label) => `<div class="sw"><span>${label}</span><button role="switch" aria-checked="${!!S.set[k]}" aria-label="${label}" data-a="sw" data-v="${k}"></button></div>`;
+const seg = (act, list, cur, off = []) => `<div class="row">${list.map(x => `<button class="${x === cur || (Array.isArray(cur) && cur.includes(x)) ? 'on' : ''}" data-a="${act}" data-v="${x}" ${off.includes(x) ? 'disabled' : ''}>${x}</button>`).join('')}</div>`;
+const tone = r => /TP|Taken|Approved/.test(r) ? 'up' : /Stopped/.test(r) ? 'dn' : /Awaiting/.test(r) ? 'au' : 'mu';
+
+// ---- chart (sample candles) ----
+function candleSet() {
+  const base = [[30,46,62,20],[46,58,70,34],[58,38,66,26],[38,54,64,30],[54,66,76,46],[66,82,88,60],[82,86,98,74],[86,74,90,66],[74,94,98,70],[94,106,112,90],[106,114,118,98],[114,110,118,102],[110,114,118,102]];
+  if (UI.sym === 'GER40' && UI.tf === 'M5') return base;
+  let n = [...(UI.sym + UI.tf)].reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 7), last = 60;
+  const rnd = () => (n = (n * 1103515245 + 12345) >>> 0) / 4294967296;
+  return Array.from({ length:13 }, () => { const o = last, c = Math.max(20, Math.min(130, o + (rnd() - .46) * 34)); last = c; return [o, c, Math.max(o, c) + rnd() * 12, Math.min(o, c) - rnd() * 12]; });
+}
+function chart(ring) {
+  const Y = v => 197 - v * 1.3, main = UI.sym === 'GER40' && UI.tf === 'M5';
+  let g = '';
+  if (main) {
+    g += `<rect x="8" y="${Y(68)}" width="530" height="${Y(18) - Y(68)}" fill="rgba(212,175,55,.08)" stroke="#D4AF37" stroke-dasharray="4 4" class="hit" data-a="pick" data-v="Opening box"/><text x="14" y="${Y(68) + 13}" fill="#D4AF37" font-size="9" font-weight="700">OPENING BOX · ${S.set.tf} · NY</text>`;
+    const p = plan();
+    [[142,'#5BE3A4',`TP2 ${fmt(p.tp2)}`],[122,'#5BE3A4',`TP1 ${fmt(p.tp1)}`],[96,'#EDEBE4',`Entry ${fmt(p.entry)}`],[0,'#FF6B6B',`Stop ${fmt(p.stop)}`]].forEach(([v, c, t]) =>
+      g += `<g class="hit" data-a="pick" data-v="${t}"><path d="M300 ${Y(v)}H540" stroke="${c}" stroke-dasharray="6 5"/><rect x="544" y="${Y(v) - 9}" width="90" height="18" rx="4" fill="#111217" stroke="${c}"/><text x="589" y="${Y(v) + 4}" text-anchor="middle" font-size="10" fill="${c}">${t}</text></g>`);
+  }
+  candleSet().forEach(([o, c, h, l], i) => {
+    const x = 20 + i * 31, col = c >= o ? '#5BE3A4' : '#FF6B6B', name = main && i === 7 ? 'M5 retest candle' : `${UI.tf} candle ${i + 1}`;
+    g += `<g class="hit" data-a="pick" data-v="${name}"><rect x="${x - 12}" y="10" width="24" height="200" fill="transparent"/><path d="M${x} ${Y(h)}V${Y(l)}" stroke="${col}"/><rect x="${x - 7}" y="${Y(Math.max(o, c))}" width="14" height="${Math.max(3, Math.abs(c - o) * 1.3)}" fill="${col}"/></g>`;
+    if (ring && UI.sel === name) g += `<ellipse cx="${x}" cy="${Y((h + l) / 2)}" rx="22" ry="${(h - l) * .8 + 6}" fill="none" stroke="#fff" stroke-width="1.5" stroke-dasharray="5 4" pointer-events="none"/>`;
+  });
+  return `<svg class="chart" viewBox="0 0 644 215" role="img" aria-label="${UI.sym} ${UI.tf} sample chart">${g}</svg>`;
+}
+const chartHead = () => `<div class="between">${seg('sym', ['GER40','HK50','BTC/USD','XAU/USD'], UI.sym)}<div class="row"><span class="tag">SAMPLE DATA</span>${seg('tf', ['M1','M5','M15','H1','H4'], UI.tf)}</div></div>`;
+
+// ---- pages ----
+const PAGES = {
+  dashboard() {
+    const p = plan(), low = +p.rr < S.set.rr;
+    const banner = S.killed ? `<div class="card" style="border-color:var(--dn)"><b class="dn">Kill switch is on.</b> Every run is stopped. Press Kill switch again to reset.</div>`
+      : S.setup === 'waiting' ? `<div class="card hi between"><div><b>Setup ready: GER40 Buy</b><br><span class="mu">Kim Box v5 · ${S.set.mode} · New York session · waiting for your decision</span></div><div class="row"><button class="gold" data-a="copy">Copy order details</button><button data-a="take">Mark as taken</button><button data-a="skip">Skip</button></div></div>`
+      : `<div class="card between"><span>GER40 Buy marked as <b class="au">${S.setup}</b>.</span><button data-a="again">Show the sample setup again</button></div>`;
+    return `<div class="cols"><div class="stack">${banner}
+      <div class="card">${chartHead()}${chart(false)}</div>
+      <div class="two"><div class="card"><div class="between"><h2>Trade plan</h2><b class="up">BUY</b></div><div class="row"><span class="pill">H4 bullish</span><span class="pill">H1 bullish</span><span class="pill">M5 closed above box</span></div>
+        <dl><dt>Entry</dt><dd>${fmt(p.entry)}</dd><dt>Stop loss</dt><dd class="dn">${fmt(p.stop)} (${p.dist} pts)</dd><dt>TP1</dt><dd class="up">${fmt(p.tp1)} (+${p.tp1 - p.entry})</dd><dt>TP2</dt><dd class="up">${fmt(p.tp2)} (+${p.tp2 - p.entry})</dd><dt>R:R to TP2</dt><dd class="${low ? 'dn' : 'up'}">${p.rr}${low && S.set.warn ? ` · below ${S.set.rr} minimum` : ''}</dd><dt>Risk</dt><dd>${S.set.risk}% · $${fmt(p.money)}</dd><dt>Size</dt><dd>${p.size} per point</dd></dl></div>
+      <div class="card"><h2>Risk today</h2><div class="between mu"><span>Daily loss used</span><span>0.0% of ${S.set.daily}%</span></div><div class="bar"><i style="width:2%"></i></div>
+        <div class="between mu"><span>Trades today</span><span>${1 + S.taken} of ${S.set.max}</span></div><div class="bar"><i style="width:${Math.min(100, (1 + S.taken) / S.set.max * 100)}%"></i></div>
+        <dl><dt>Spread</dt><dd>1.2 pts · normal</dd><dt>Volatility</dt><dd>normal</dd><dt>Next news event</dt><dd>in 2h 10m</dd></dl></div></div>
+      <div class="card scroll"><h2>Recent signals</h2><table><tr><th>Time</th><th>Setup</th><th>Result</th></tr>${S.signals.map(([a, b, c]) => `<tr><td>${a}</td><td>${b}</td><td class="${tone(c)}">${c}</td></tr>`).join('')}</table></div></div>
+      <aside class="card"><h2>Ask the agent</h2><p class="mu">Talking about: GER40 Buy · Kim Box v5</p>${chat('dash', ['Size my position','Journal this','Tighten stop'], 'Ask about this setup')}</aside></div>`;
+  },
+  chat() {
+    const rr = plan().rr, ok = +rr >= S.set.rr;
+    const checks = [['H4 and H1 bias agree', true], ['Strategy rules met', true], [`R:R at least ${S.set.rr}`, ok, rr], ['Clear of high-impact news', true]];
+    return `<div class="cols"><div class="stack"><div class="card">${chartHead()}
+        <div class="row" style="margin-top:10px"><span class="mu">STRATEGIES ON CHART</span>${seg('strat', ['Kim Box v5','Inside Bar','EMA + Fractals'], UI.strat)}</div>${chart(true)}
+        <p class="mu">Click any candle or level to ask about it <span class="pill">Selected: ${esc(UI.sel)}</span></p></div>
+      <div class="two"><div class="card"><h2>Before you place it</h2>${checks.map(([l, y, v]) => `<div class="sw"><span>${l}</span><b class="${y ? 'up' : 'dn'}">${y ? '✓ Pass' : '✕ Fail'}${v ? ' · ' + v : ''}</b></div>`).join('')}</div>
+        <div class="card hi"><h2>Your call</h2><p class="mu">The agent never places a trade for you. Overrides are logged in your journal.</p>
+        ${S.killed ? '<p class="dn">Kill switch is on.</p>' : S.setup !== 'waiting' ? `<p>Logged: <b class="au">${S.setup}</b></p><button data-a="again">Show the sample setup again</button>` : `<div class="row"><button class="gold" data-a="skip">Skip and log it</button><button data-a="wait">Wait for pullback</button><button class="red" data-a="take">Take it anyway</button></div>`}</div></div></div>
+      <aside class="card hi"><div class="between"><h2>Pre-trade huddle</h2><span class="up">&#9679; Live</span></div><p class="mu">Same screen as the chart. Ask while price moves.</p>
+        <div class="row" style="margin-bottom:10px"><span class="pill">${UI.sym} ${UI.tf}</span><span class="pill">${UI.strat}</span><span class="pill">News in 2h 10m</span></div>${chat('huddle', ['What could go wrong?','Explain Kim Box','Size my position'], 'Ask about the chart or the setup')}</aside></div>`;
+  },
+  news() {
+    const M = [['GER40','Mixed','au','Inflation data and an ECB speaker could pull in both directions around the open.'],['HK50','Neutral','mu','Mainland policy headlines are quiet, so price is likely to follow global risk mood.'],['BTC','Bullish lean','up','Fund inflow reports are supportive, but a weak US session could reverse it.'],['Gold','Bearish lean','dn','A firmer dollar and higher yields are weighing on it ahead of US data.']];
+    const H = [['Euro-area growth outlook trimmed by forecasters','2h ago · Affects GER40 · Bearish for stocks','A weaker outlook can cap rallies in European indices, so long setups need stronger confirmation.',['GER40']],['Crypto funds report a third week of net inflows','4h ago · Affects BTC · Bullish','Steady inflows support dips being bought, but they say little about the next few hours.',['BTC']],['US yields edge higher ahead of jobs data','5h ago · Affects Gold, indices · Mixed','Higher yields usually weigh on gold, and a hot jobs number could move every index at once.',['Gold','GER40','HK50']]];
+    const f = UI.market, all = f === 'All my markets', rows = M.filter(m => all || m[0] === f), hs = H.filter(h => all || h[3].includes(f));
+    return `<div class="cols"><div class="stack"><div class="between"><div><h1>News and fundamentals</h1><span class="mu">What could move your markets today, next to what your charts are saying.</span></div><div class="row"><span class="tag">SAMPLE DATA</span><button data-a="refresh">Refresh</button></div></div>
+      ${seg('market', ['All my markets','GER40','HK50','BTC','Gold','Forex'], f)}
+      <div class="card scroll"><h2>Today's brief</h2><p>Three things to know before the New York open: euro-area data and central bank comments are the main drivers for GER40, Asian markets are waiting on policy signals, and risk appetite is steering Bitcoin and gold.</p>
+        ${rows.length ? `<table><tr><th>Market</th><th>Lean</th><th>Why it matters</th></tr>${rows.map(([a, b, c, d]) => `<tr><td><b>${a}</b></td><td class="${c}">${b}</td><td>${d}</td></tr>`).join('')}</table>` : '<p class="mu">No sample brief for this market yet.</p>'}
+        <p class="mu">The brief is context to weigh against your charts, not a prediction.</p></div>
+      <div class="card scroll"><div class="between"><h2>Economic calendar · EAT</h2><span class="mu">Entries pause 15 minutes around high-impact events</span></div><table><tr><th>Time</th><th>Event</th><th>Impact</th><th>Affects</th><th>Agent</th></tr>
+        ${[['11:00','Euro-area inflation estimate','High','GER40, EUR pairs','Pause 10:45 to 11:15'],['15:30','Central bank speaker','Medium','GER40','Warn only'],['16:30','US jobs report','High','All markets','Pause 16:15 to 16:45'],['18:00','Consumer confidence','Low','US30, NAS100','No action']].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td class="${r[2] === 'High' ? 'dn' : r[2] === 'Medium' ? 'au' : ''}">${r[2]}</td><td>${r[3]}</td><td>${S.set.news ? r[4] : 'No action'}</td></tr>`).join('')}</table></div>
+      <div class="card"><h2>Headlines that matter</h2>${hs.map(([t, m, d]) => `<div class="sw"><div><b>${t}</b><br><small class="mu">${m}</small><br>${d}</div><button data-a="discuss" data-v="${t}">Discuss</button></div>`).join('') || '<p class="mu">No sample headlines for this market.</p>'}</div></div>
+      <aside class="stack"><div class="card"><h2>Talk through the news</h2>${chat('news', [], 'Ask about a headline')}</div><div class="card"><h2>News settings</h2>${sw('news','Pause entries before high-impact news')}${sw('tbrief','Send the brief to Telegram at 08:30')}${sw('tbreak','Alert on breaking headlines')}<p class="mu">Telegram and news feeds are not connected yet.</p></div></aside></div>`;
+  },
+  run() {
+    const r = S.run, when = r.ses.map(x => x.split(' · ')[0]).join(' and ') || 'no';
+    const act = { 'Alert only':'alert you and you place each trade yourself', 'Confirm each trade':'prepare each order and wait for you to approve it' }[r.m];
+    const num = (k, l) => `<label class="f">${l}<input type="number" step="any" min="0" data-run="${k}" value="${r[k]}"></label>`;
+    return `<div class="stack"><div class="between"><div><h1>Run a strategy</h1><span class="mu">Pick a strategy and a pair, set the limits, then decide how much the agent may do on its own.</span></div><span class="tag">SAMPLE DATA</span></div>
+      <div class="cols"><div class="card stack"><h2>New run</h2><span class="mu">Strategy</span>${seg('rs', ['Kim Box v5','Inside Bar','EMA + Fractals v4','CRT · not backtested'], r.s, ['CRT · not backtested'])}
+        <span class="mu">Pair</span>${seg('rp', ['GER40','HK50','BTC/USD','Volatility 75'], r.p)}<span class="mu">Sessions it may trade (Uganda time)</span>${seg('rses', ['Asia · 03:00','London · 10:00','New York · 16:00'], r.ses)}
+        <div class="fields">${num('risk','Risk per trade (%)')}${num('daily','Daily loss limit (%)')}${num('max','Max trades a day')}${num('open','Max open at once')}${num('rr','Minimum R:R')}</div>
+        <div class="modes"><span class="mu">How much may the agent do?</span>${[['Alert only','It spots setups and tells you. You place every trade yourself.'],['Confirm each trade','It prepares the full order and waits for you to approve it.'],['Auto-execute · locked','Unlocks after every check on the right passes.']].map(([n, d]) => `<button class="${r.m === n ? 'on' : ''}" data-a="rm" data-v="${n}" ${/locked/.test(n) ? 'disabled' : ''}><b>${n}</b><small>${d}</small></button>`).join('')}</div>
+        <span class="mu">Account</span>${seg('acct', ['Demo','Live · locked'], 'Demo', ['Live · locked'])}
+        <div class="card"><small class="mu">WHAT YOU ARE STARTING</small><p>${r.s} on ${r.p}, ${when} session${r.ses.length === 1 ? '' : 's'}, risking ${r.risk}% a trade with a ${r.daily}% daily loss limit. The agent will ${act}. Demo account.</p></div>
+        <div class="row"><button class="gold" data-a="start" ${S.killed || !r.ses.length ? 'disabled' : ''}>Start run</button><button data-a="draft">Save as draft</button></div></div>
+      <div class="stack"><div class="card"><h2>Path to auto-execute</h2><p class="mu">EMA + Fractals v4 on GER40. Every step must pass before the lock opens.</p><div class="sw"><span>Backtest completed</span><b class="up">✓ Done</b></div><div class="sw"><span>Backtest drawdown within your limit</span><b class="up">✓ Pass</b></div><div class="between"><span>Demo trades taken</span><span class="au">14 of 20</span></div><div class="bar"><i style="width:70%"></i></div><div class="sw"><span>Demo results match the backtest</span><span class="mu">Waiting</span></div><div class="sw"><span>You unlock it yourself</span><span class="mu">Waiting</span></div></div>
+        <div class="card"><h2>Safety guards planned for the live agent</h2>${['Every order carries a stop loss held by the broker','Daily loss limit stops all new trades','No duplicate orders; open trades checked on restart','Trading pauses if the price feed drops','Trade-only token, no withdrawals','Kill switch ready'].map(x => `<div class="sw"><span><b class="up">✓</b> ${x}</span></div>`).join('')}</div></div></div>
+      <div class="card scroll"><h2>Active runs</h2><table><tr><th>Strategy</th><th>Pair</th><th>Mode</th><th>Account</th><th>Status</th><th>Today</th><th>Control</th></tr>${S.runs.map((x, i) => `<tr><td><b>${x.s}</b></td><td>${x.p}</td><td>${x.m}</td><td>Demo</td><td class="${x.on ? 'up' : 'mu'}">${x.on ? 'Running' : 'Paused'}</td><td>${x.today}</td><td class="row"><button data-a="toggle" data-v="${i}" ${S.killed ? 'disabled' : ''}>${x.on ? 'Pause' : 'Resume'}</button>${x.on && x.m === 'Confirm each trade' ? '<a href="#confirm"><button class="gold">Review order</button></a>' : ''}</td></tr>`).join('')}</table><p class="mu">The kill switch stops every run.</p></div></div>`;
+  },
+  confirm() {
+    const dist = 23452 - S.stop, money = ACCOUNT * S.set.risk / 100, size = (money / dist).toFixed(2), rr = (40 / dist).toFixed(1), ok = +rr >= S.set.rr && !S.killed;
+    const checks = [['Strategy rules met', true, ''], [`R:R at least ${S.set.rr}`, +rr >= S.set.rr, rr], ['Within daily loss limit', true, `0.0% of ${S.set.daily}%`], ['No other GER40 trade open', true, ''], ['Spread under 3 pts', true, '1.2'], ['Clear of high-impact news', true, 'next in 2h 10m'], ['Price feed healthy', true, '']];
+    return `<div class="cols"><div class="stack"><div class="between"><div><h1>Confirm trade</h1><span class="mu">Nothing is sent until you approve it. In this preview nothing is ever sent.</span></div><span class="tag">SAMPLE DATA</span></div>
+      <div class="card hi between"><div><b>Buy GER40 · EMA + Fractals v4 · M5</b><br><span class="mu">Setup expires if price passes 23,466 or an M5 candle closes below the EMA.</span></div><div><small class="mu">VALID FOR</small><div class="count" id="count"></div></div></div>
+      <div class="two"><div class="card"><div class="between"><h2>Order ticket</h2><b class="up">BUY</b></div><dl><dt>Account</dt><dd>Demo</dd><dt>Entry</dt><dd>23,452 (market)</dd><dt>Stop loss</dt><dd class="dn">${fmt(S.stop)} (${dist} pts)</dd><dt>Take profit</dt><dd class="up">23,492 (+40 pts)</dd><dt>R:R</dt><dd>${rr} · minimum ${S.set.rr}</dd><dt>Risk</dt><dd>${S.set.risk}% · $${fmt(money)}</dd><dt>Size</dt><dd>${size} per point</dd><dt>After the target</dt><dd>Breakeven, then trails</dd></dl></div>
+        <div class="card"><h2>Checks run by the app</h2>${checks.map(([l, y, v]) => `<div class="sw"><span>${l}</span><b class="${y ? 'up' : 'dn'}">${y ? '✓ Pass' : '✕ Fail'}${v ? ' · ' + v : ''}</b></div>`).join('')}</div></div>
+      <div class="card">${S.order !== 'open' ? `<p>Order <b class="au">${S.order}</b>. It is in your journal.</p><button data-a="neworder">Show the sample order again</button>` : `<div class="row"><button class="gold hold" id="hold" ${ok ? '' : 'disabled'}><i></i><span>Hold to approve on demo</span></button><button data-a="adjust">Adjust stop</button><button class="red" data-a="reject">Reject</button></div><p class="mu">Hold for about 1.5 seconds. This avoids accidental taps.</p>`}</div></div>
+      <aside class="stack"><div class="card"><div class="between"><h2>Setup snapshot</h2><span class="mu">GER40 · M5</span></div><svg class="chart" viewBox="0 0 300 150" role="img" aria-label="Price above the 50 EMA with target, entry and stop"><g fill="none" stroke-dasharray="6 5"><path d="M10 40H290" stroke="#5BE3A4"/><path d="M10 85H290" stroke="#EDEBE4"/><path d="M10 132H290" stroke="#FF6B6B"/></g><path d="M10 118C90 105 170 92 290 74" fill="none" stroke="#D4AF37" stroke-width="2"/><path d="M10 110L30 116 52 103 74 97 96 101 118 90 140 84 162 88 184 80 206 84 228 76 250 82 270 74 290 70" fill="none" stroke="#5BE3A4" stroke-width="1.8"/><g font-size="9"><text x="14" y="35" fill="#5BE3A4">TP 23,492</text><text x="14" y="80" fill="#EDEBE4">ENTRY 23,452</text><text x="14" y="127" fill="#FF6B6B">SL ${fmt(S.stop)}</text><text x="245" y="66" fill="#D4AF37">EMA 50</text></g></svg></div>
+        <div class="card"><h2>Ask before you approve</h2>${chat('order', [], 'Ask about this order')}</div></aside></div>`;
+  },
+  journal() {
+    const P = { 'This week':[12,7,6], 'This month':[46,26,21], 'All time':[131,71,64] }[UI.period], taken = P[0] + S.taken, won = P[1], lost = P[0] - won;
+    const base = [['27 Nov 16:41','GER40 Buy','Break and retest','TP1 hit','None'],['27 Nov 10:20','GER40 Sell','Plain breakout','Stopped out','Early entry'],['26 Nov 16:38','GER40 Buy','Break and retest','TP2 hit','None'],['26 Nov 10:15','GER40 Sell','Break and retest','Stopped out','Ignored bias'],['25 Nov 16:44','GER40 Buy','Plain breakout','TP1 hit','None']];
+    const bar = (l, t, w, g) => `<div class="between"><span>${l}</span><span class="mu">${t}</span></div><div class="bar"><i style="width:${w}%;${g ? 'background:var(--up)' : ''}"></i></div>`;
+    return `<div class="cols"><div class="stack"><div><h1>Journal and weekly review</h1><span class="mu">Every signal and decision is logged here.</span></div>
+      <div class="row"><span class="tag">SAMPLE DATA</span>${seg('period', ['This week','This month','All time'], UI.period)}</div>
+      <div class="fields">${[['Trades taken', taken, ''], ['Won', won, 'up'], ['Lost', lost, 'dn'], ['Win rate', Math.round(won / (won + lost) * 100) + '%', 'au'], ['Skipped by rules', P[2] + S.skipped, '']].map(([l, v, c]) => `<div class="card"><span class="mu">${l}</span><div class="count ${c}" style="${c ? 'color:inherit' : 'color:var(--tx)'}"><span class="${c}">${v}</span></div></div>`).join('')}</div>
+      <div class="two"><div class="card"><h2>Win rate by session</h2>${bar('New York','5 of 8 · 63%',63)}${bar('London','2 of 4 · 50%',50)}${bar('Asia','no trades',0)}</div><div class="card"><h2>By entry mode (Kim Box v5)</h2>${bar('Break and retest','5 of 7 · 71%',71,1)}${bar('Plain breakout','2 of 5 · 40%',40,1)}</div></div>
+      <div class="card"><h2>Mistake tags</h2><div class="row">${['Early entry · 3','Ignored bias · 2','Moved stop · 1','Over-risked · 0'].map(x => `<span class="pill">${x}</span>`).join('')}</div></div>
+      <div class="card scroll"><h2>Trade log</h2><table><tr><th>Date</th><th>Setup</th><th>Entry mode</th><th>Result</th><th>Tag</th><th>Chart</th></tr>${[...S.log, ...base].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td class="${tone(r[3])}">${r[3]}</td><td>${r[4]}</td><td><button data-a="view" data-v="${r[0]} · ${r[1]}">View</button></td></tr>`).join('')}</table></div></div>
+      <aside class="card"><h2>Weekly review</h2><p class="mu">Sample of what the agent would write from your logs</p><p><b class="au">WHAT WORKED</b><br>Break and retest entries on New York opens won more often than plain breakouts. Trades that matched both H4 and H1 bias made up most of the wins.</p><p><b class="au">WHAT TO CUT</b><br>Both losses tagged early entry came on plain breakouts, taken before the box candle had closed. One loss came from trading against the H1 bias.</p><p><b class="au">FOCUS NEXT WEEK</b><br>Take only break and retest setups, and skip any setup with R:R under your ${S.set.rr} minimum. Re-test this rule on a backtest before going live.</p><div class="row"><button data-a="print">Export as PDF</button></div></aside></div>`;
+  },
+  rules() {
+    const n = (k, l) => `<label class="f">${l}<input type="number" step="any" min="0" data-set="${k}" value="${S.set[k]}"></label>`;
+    return `<div class="stack"><div><h1>Risk and strategy settings</h1><span class="mu">The agent enforces these rules. It can block a trade, but it never overrides your decision to skip one.</span></div>
+      <div class="two"><div class="card"><h2>Risk limits</h2><div class="fields">${n('risk','Risk per trade (%)')}${n('daily','Daily loss limit (%)')}${n('max','Max trades per day')}${n('rr','Minimum R:R')}${n('spread','Max spread (points)')}</div>${sw('pause','Pause after 2 losses in a row')}${sw('news','Block entries near high-impact news')}${sw('warn','Warn when R:R is under the minimum')}</div>
+      <div class="card stack"><h2>Kim Box v5</h2><span class="mu">Box timeframe</span>${seg('set-tf', ['15M','30M','1H'], S.set.tf)}<span class="mu">Entry mode</span>${seg('set-mode', ['Breakout','Break and retest'], S.set.mode)}<span class="mu">Take profit measured from</span>${seg('set-from', ['Entry','Box edge'], S.set.from)}<div class="fields">${n('buf','SL buffer (pts)')}${n('tp1','TP1 (% of box)')}${n('tp2','TP2 (% of box)')}</div><span class="mu">Bias filter: H4 EMA 21/50 must agree with H1, and H1 with the M5 or M15 close.</span></div>
+      <div class="card"><h2>Sessions</h2><p class="mu">Opening hours in Uganda time (EAT)</p>${sw('asia','Asia · 03:00')}${sw('london','London · 10:00')}${sw('ny','New York · 16:00')}<p class="mu">Instruments</p><div class="row"><span class="pill gold">GER40</span><span class="pill">HK50</span></div></div>
+      <div class="card stack"><h2>Connections and mode</h2><div class="between"><span class="mu">Data source</span><span>Deriv API · not connected</span></div><div class="between"><span class="mu">Telegram alerts</span><span>Not connected</span></div><label class="f">Deriv API token<input type="password" disabled placeholder="Not collected on this website"></label><span class="mu">Your token belongs only on your own PC, never on a public site.</span><span class="mu">Account mode</span>${seg('acct', ['Demo','Live (locked)'], 'Demo', ['Live (locked)'])}<span class="mu">Chat brain</span>${seg('set-brain', ['Local on this PC','Cloud, pay per use'], S.set.brain)}</div></div>
+      <div class="row" style="justify-content:flex-end"><button data-a="reset">Reset to defaults</button><button class="gold" data-a="saverules">Save rules</button></div></div>`;
+  },
+  backtest: () => `<div class="card"><h1>Backtest</h1><p class="mu">Your mockup lists this section but has no screen for it yet. Send the design, or tell me what it should show.</p></div>`,
+  settings: () => `<div class="card"><h1>Settings</h1><p class="mu">Your mockup has no screen for this yet. Risk limits and connections are under Risk and rules.</p><button class="red" data-a="wipe">Reset the demo</button></div>`
+};
+const NAV = [['dashboard','Dashboard'],['chat','Chat'],['news','News'],['run','Run strategy'],['journal','Journal'],['backtest','Backtest'],['rules','Risk and rules'],['settings','Settings']];
+const page = () => PAGES[location.hash.slice(1)] ? location.hash.slice(1) : 'dashboard';
+function render() {
+  const p = page();
+  $('#nav').innerHTML = NAV.map(([k, l]) => `<a href="#${k}" class="${k === p || (p === 'confirm' && k === 'run') ? 'on' : ''}">${l}</a>`).join('') +
+    `<div class="exec"><small class="mu">EXECUTION</small><button class="${S.exec === 'Alert, I decide' ? 'gold' : ''}" data-a="exec">Alert, I decide</button><button disabled>Auto-execute (locked)</button></div>`;
+  $('#main').innerHTML = PAGES[p]();
+  $('#kill').textContent = S.killed ? 'Kill switch ON' : 'Kill switch';
+  $('#kill').classList.toggle('on', S.killed);
+  document.querySelectorAll('.msgs').forEach(m => m.scrollTop = m.scrollHeight);
+  tick();
+}
+let tt;
+function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => el.hidden = true, 2800); }
+const now = () => new Date().toLocaleTimeString('en-GB', { timeZone:'Africa/Kampala', hour:'2-digit', minute:'2-digit' });
+const today = () => new Date().toLocaleDateString('en-GB', { timeZone:'Africa/Kampala', day:'numeric', month:'short' });
+function decide(result, setup = 'GER40 Buy') {
+  S.signals.unshift([now(), setup, result]);
+  S.log.unshift([`${today()} ${now()}`, setup, setup === 'GER40 Buy' ? S.set.mode : '—', result, 'None']);
+  if (/Taken|Approved/.test(result)) S.taken++; else S.skipped++;
+}
+function say(k, q) { CHAT[k].push(['me', q], ['a', reply(q)]); }
+const end = Date.now() + 272000;
+function tick() {
+  const cities = [['Kampala','Africa/Kampala'],['Hong Kong','Asia/Hong_Kong',9,16],['London','Europe/London',8,16],['New York','America/New_York',9,16]];
+  $('#clocks').innerHTML = cities.map(([n, tz, from, to]) => {
+    const d = new Date(), t = d.toLocaleTimeString('en-GB', { timeZone:tz, hour:'2-digit', minute:'2-digit' }), [h, m] = t.split(':').map(Number);
+    const wk = !['Sat','Sun'].includes(d.toLocaleDateString('en-US', { timeZone:tz, weekday:'short' }));
+    const open = from != null && wk && h >= from && h < to, hand = (a, l) => `<path d="M14 14L${14 + l * Math.sin(a)} ${14 - l * Math.cos(a)}"/>`;
+    return `<div class="clock ${n === 'New York' ? 'hot' : ''}"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="${n === 'New York' ? '#D4AF37' : '#9A9DA8'}" stroke-width="1.6"><circle cx="14" cy="14" r="12.5"/>${hand((h % 12 + m / 60) * Math.PI / 6, 6)}${hand(m * Math.PI / 30, 9)}</svg><div><b>${n}</b><small>${t} · ${from == null ? 'local' : open ? 'open' : 'closed'}</small></div></div>`;
+  }).join('');
+  const c = $('#count'); if (c) { const s = Math.max(0, Math.round((end - Date.now()) / 1000)); c.textContent = `${String(s / 60 | 0).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; if (!s && $('#hold')) $('#hold').disabled = true; }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const a = b.dataset.a, v = b.dataset.v;
+  if (a === 'kill') { S.killed = !S.killed; if (S.killed) S.runs.forEach(r => r.on = false); toast(S.killed ? 'Kill switch on. All runs stopped.' : 'Kill switch reset. Resume runs yourself.'); }
+  else if (a === 'copy') { const p = plan(), t = `GER40 BUY · entry ${p.entry} · SL ${p.stop} · TP1 ${p.tp1} · TP2 ${p.tp2} · size ${p.size}/pt (sample)`; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Order details copied'), () => toast(t)); return; }
+  else if (a === 'take') { S.setup = 'Taken'; decide('Taken'); toast('Logged in your journal'); }
+  else if (a === 'skip') { S.setup = 'Skipped'; decide('Skipped'); toast('Skipped and logged'); }
+  else if (a === 'wait') { S.setup = 'Waiting for pullback'; toast('Waiting for a pullback to about 23,445'); }
+  else if (a === 'again') S.setup = 'waiting';
+  else if (a === 'say') say(b.dataset.k, v);
+  else if (a === 'sym') UI.sym = v; else if (a === 'tf') UI.tf = v; else if (a === 'strat') UI.strat = v;
+  else if (a === 'pick') { UI.sel = v; if (page() !== 'chat') return; CHAT.huddle.push(['a', `You selected ${v}. Ask me what it means for this setup.`]); }
+  else if (a === 'market') UI.market = v; else if (a === 'period') UI.period = v;
+  else if (a === 'refresh') { toast('No news feed is connected yet. These are sample headlines.'); return; }
+  else if (a === 'discuss') say('news', `What does "${v}" mean for my setup?`);
+  else if (a === 'sw') S.set[v] = !S.set[v];
+  else if (a.startsWith('set-')) S.set[a.slice(4)] = v;
+  else if (a === 'rs') S.run.s = v; else if (a === 'rp') S.run.p = v; else if (a === 'rm') S.run.m = v;
+  else if (a === 'rses') S.run.ses = S.run.ses.includes(v) ? S.run.ses.filter(x => x !== v) : [...S.run.ses, v];
+  else if (a === 'start') { S.runs.unshift({ s:S.run.s, p:S.run.p, m:S.run.m, on:true, today:'0 setups · 0 taken' }); toast('Demo run started (nothing is traded)'); }
+  else if (a === 'draft') toast('Draft saved on this device');
+  else if (a === 'toggle') S.runs[v].on = !S.runs[v].on;
+  else if (a === 'adjust') { const n = prompt('Stop loss price (below 23,452)', S.stop); if (n === null) return; const x = +String(n).replace(/,/g, ''); if (!(x > 23300 && x < 23452)) { toast('Enter a price between 23,300 and 23,452'); return; } S.stop = Math.round(x); }
+  else if (a === 'reject') { S.order = 'rejected'; decide('Rejected'); }
+  else if (a === 'neworder') { S.order = 'open'; S.stop = 23424; }
+  else if (a === 'reset') { S.set = { ...DEF }; toast('Defaults restored'); }
+  else if (a === 'saverules') toast('Rules saved on this device');
+  else if (a === 'wipe') { S = JSON.parse(JSON.stringify(START)); toast('Demo reset'); }
+  else if (a === 'exec') S.exec = 'Alert, I decide';
+  else if (a === 'print') { print(); return; }
+  else if (a === 'view') { $('#dlg').innerHTML = `<h2>${esc(v)}</h2><p class="mu">Sample chart. Real screenshots arrive once the agent records trades.</p>${chart(false)}<form method="dialog"><p><button>Close</button></p></form>`; $('#dlg').showModal(); return; }
+  save(); render();
+});
+document.addEventListener('change', e => {
+  const k = e.target.dataset.set, r = e.target.dataset.run; if (!k && !r) return;
+  const v = parseFloat(e.target.value);
+  if (!(v >= 0) || (!v && (k === 'risk' || r === 'risk'))) { toast('Enter a number above zero'); render(); return; }
+  if (k) S.set[k] = v; else S.run[r] = v;
+  save(); if (r) render();
+});
+document.addEventListener('submit', e => {
+  const k = e.target.dataset.k; if (!k) return;
+  e.preventDefault(); const q = e.target.querySelector('input').value.trim(); if (!q) return;
+  say(k, q); render();
+});
+// hold to approve: 1.5 seconds, by mouse, touch or keyboard
+let ht;
+const holdStart = e => { const h = e.target.closest && e.target.closest('#hold'); if (!h || h.disabled || ht) return; h.classList.add('go'); ht = setTimeout(() => { ht = 0; S.order = 'approved on demo (simulated)'; decide('Approved (demo)'); save(); render(); }, 1500); };
+const holdEnd = () => { clearTimeout(ht); ht = 0; const h = $('#hold'); if (h) h.classList.remove('go'); };
+addEventListener('pointerdown', holdStart); addEventListener('pointerup', holdEnd); addEventListener('pointercancel', holdEnd);
+addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) holdStart(e); }); addEventListener('keyup', holdEnd);
+addEventListener('hashchange', () => { holdEnd(); render(); scrollTo(0, 0); });
+setInterval(tick, 1000);
+render();
+</script>
+</body>
+</html>

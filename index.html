@@ -2622,6 +2622,7 @@ $('#view-home').addEventListener('click', e => {
 function renderArea(id, animate, sub = 'overview') {
   const a = state.areas.find(x => String(x.id) === id);
   if (!a) { location.hash = '#home'; return; }
+  if (/^trading companion$/i.test(a.name)) { location.replace('companion.html'); return; }   // its own full screen
   const m = metaOf(a), st = areaStats(a), sc = scoreOf(a), rz = animate ? ' rise' : '';
   const isMoney = m.icon === 'money', isCareer = m.icon === 'career', isEvents = m.icon === 'events', isTech = m.icon === 'tech', isTalent = m.icon === 'talent', showOverview = !(isMoney || isCareer || isEvents || isTech || isTalent) || sub === 'overview';
   const style = `--c:${m.color};--t:${m.color}30`;
