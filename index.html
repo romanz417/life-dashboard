@@ -949,6 +949,13 @@
   .jclosed summary::-webkit-details-marker { display:none; }
   .jclosed li.lost { border-color:var(--line2); background:rgba(var(--fg),.03); }
   .jclosed li.lost .wtick { background:rgba(var(--fg),.08); color:var(--muted); font-size:1.1rem; }
+  .jpipe.jexp-nav { grid-template-columns:repeat(3, minmax(0,1fr)); }
+  .jexp { gap:10px; }
+  .jexp h4 { margin:0; font-size:1rem; font-weight:700; line-height:1.35; color:var(--tx1); overflow-wrap:anywhere; }
+  .jexp small { display:block; margin-top:3px; color:var(--muted); font-size:.76rem; }
+  .jexp p { margin:0; color:var(--tx3); font-size:.86rem; line-height:1.5; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
+  .jexp .ti-actions { margin-top:auto; }
+  .jexp-top { display:flex; justify-content:space-between; gap:10px; font-size:.62rem; font-weight:800; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
   .jtip { padding:18px 20px; border-radius:18px; border:1px solid var(--line); background:linear-gradient(135deg, rgba(243,222,152,.08), rgba(156,122,28,.03)); }
   .jtip p { margin:8px 0 0; color:var(--tx3); font-family:var(--serif); font-size:1.15rem; line-height:1.45; font-style:italic; }
   .jfinds { display:flex; flex-direction:column; gap:14px; padding:20px; border-radius:22px; border:1px solid rgba(212,175,55,.45); background:radial-gradient(500px 240px at 0% 0%, rgba(243,222,152,.13), transparent 70%), rgba(212,175,55,.04); }
@@ -2134,7 +2141,7 @@ function groupCats(list) {
   return Object.entries(m).map(([name, amt]) => ({ name, amt })).sort((x, y) => y.amt - x.amt);
 }
 function subtabs(a, sub, career) {
-  const t = career === 'talent' ? [['overview', 'Overview'], ['videos', '<span class="lg">Prodigy videos</span><span class="sm">Videos</span>'], ['news', '<span class="lg">Talent news</span><span class="sm">News</span>'], ['comps', 'Competitions']] : career === 'tech' ? [['overview', 'Overview'], ['repos', '<span class="lg">GitHub repos</span><span class="sm">Repos</span>'], ['videos', 'Videos']] : career === 'events' ? [['overview', 'Overview'], ['ict', 'ICT'], ['art', 'Art']] : career ? [['overview', 'Overview'], ['trading', 'Trading'], ['ug', 'UG'], ['foreign', 'Foreign'], ['review', '<span class="lg">Weekly review</span><span class="sm">Review</span>']]
+  const t = career === 'talent' ? [['overview', 'Overview'], ['videos', '<span class="lg">Prodigy videos</span><span class="sm">Videos</span>'], ['news', '<span class="lg">Talent news</span><span class="sm">News</span>'], ['comps', 'Competitions']] : career === 'tech' ? [['overview', 'Overview'], ['repos', '<span class="lg">GitHub repos</span><span class="sm">Repos</span>'], ['videos', 'Videos']] : career === 'events' ? [['overview', 'Overview'], ['ict', 'ICT'], ['art', 'Art']] : career ? [['overview', 'Overview'], ['trading', 'Trading'], ['ug', 'UG'], ['foreign', 'Foreign'], ['expired', 'Expired'], ['review', '<span class="lg">Weekly review</span><span class="sm">Review</span>']]
     : [['overview', 'Overview'], ['expenses', 'Expenses'], ['debts', 'Debts'], ['goals', '<span class="lg">Financial goals</span><span class="sm">Goals</span>']];
   return `<nav class="subtabs" aria-label="${career === 'talent' ? 'Talents' : career === 'tech' ? 'Technology' : career === 'events' ? 'Events' : career ? 'Work and career' : 'Finances'} sections">${t.map(([k, l]) => `<a href="#area/${a.id}${k === 'overview' ? '' : '/' + k}" class="${sub === k ? 'on' : ''}"${sub === k ? ' aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
 }
@@ -2705,7 +2712,7 @@ function renderArea(id, animate, sub = 'overview') {
         </section>
         <button class="small danger del-area" type="button" data-act="delarea">Delete this area</button>
       </div>
-    </div>` : isTalent ? talentSection(a, ['videos', 'news', 'comps'].includes(sub) ? sub : 'videos') : isTech ? techSection(a, sub === 'videos' ? 'videos' : 'repos') : isEvents ? eventsSection(a, sub === 'art' ? 'art' : 'ict') : (sub === 'ug' || sub === 'foreign') && isCareer ? jobsSection(a, sub) : sub === 'trading' && isCareer ? tradingSection(a) : sub === 'review' && isCareer ? reviewSection(a) : sub === 'expenses' ? expensesSection(a) : sub === 'debts' ? trackerSection(a, 'debt') : emergencySection(a) + trackerSection(a, 'fund')}`;
+    </div>` : isTalent ? talentSection(a, ['videos', 'news', 'comps'].includes(sub) ? sub : 'videos') : isTech ? techSection(a, sub === 'videos' ? 'videos' : 'repos') : isEvents ? eventsSection(a, sub === 'art' ? 'art' : 'ict') : (sub === 'ug' || sub === 'foreign') && isCareer ? jobsSection(a, sub) : sub === 'expired' && isCareer ? expiredSection() : sub === 'trading' && isCareer ? tradingSection(a) : sub === 'review' && isCareer ? reviewSection(a) : sub === 'expenses' ? expensesSection(a) : sub === 'debts' ? trackerSection(a, 'debt') : emergencySection(a) + trackerSection(a, 'fund')}`;
 }
 // ---------- Events > ICT and ART: what is happening near you ----------
 // ---------- Technology: popular GitHub repos and the videos that explain them ----------
@@ -3143,7 +3150,10 @@ const JOB_REG = {
     sources: ['LinkedIn', 'Upwork', 'Remote OK', 'We Work Remotely', 'Indeed', 'Referral', 'Company website', 'Other'],
     tip: 'A remote role paid in dollars can clear your UGX 4M a month goal on its own. Check time zones, how you will be paid in Uganda, and visa or sponsorship before you apply. Never pay a fee to get a job.' }
 };
-const jobsOf = r => (state.jobs || []).filter(j => j.region === r && !j.dismissed);
+// a post is parked in the Expired tab once its deadline passes and you have not applied
+const jobExpired = j => { const d = jobDeadline(j); return !!d && d.n < 0; };
+const jobsOf = r => (state.jobs || []).filter(j => j.region === r && !j.dismissed && !jobExpired(j));
+const expiredOf = r => (state.jobs || []).filter(j => j.region === r && !j.dismissed && jobExpired(j)).sort((x, y) => String(y.deadline).localeCompare(String(x.deadline)));
 const daysTo = d => Math.round((new Date(String(d).slice(0, 10) + 'T00:00:00') - new Date(todayStr() + 'T00:00:00')) / 864e5);
 const shortDate = d => new Date(String(d).slice(0, 10) + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 function jobMonthlyUGX(j) {
@@ -3258,6 +3268,29 @@ function jobsSection(a, r) {
         <div><b>${esc(j.title)}</b><small>${esc(JOB_CLOSED[j.stage])}${j.org ? ' &middot; ' + esc(j.org) : ''} &middot; ${shortDate(j.updated_at || j.created_at)}</small></div>
         <button class="small" type="button" data-act="job-reopen" data-id="${j.id}" aria-label="Reopen ${esc(j.title)}">Reopen</button></li>`).join('')}</ul></details>` : ''}
     <div class="jtip"><span class="eyebrow">Coach&rsquo;s note</span><p>${esc(R.tip)}</p></div>
+  </section>`;
+}
+function jobSummary(j) {
+  const s = String(j.fit || j.note || '').trim().split(/(?<=[.!?])\s+(?=[A-Z])/);
+  return s[0].length < 80 && s[1] ? s[0] + ' ' + s[1] : s[0];
+}
+function expiredRow(j) {
+  const link = /^https?:/i.test(j.link || '') ? esc(j.link) : '', sum = jobSummary(j), where = [j.org, j.location].filter(Boolean).map(esc).join(' &middot; ');
+  return `<article class="titem jexp">
+    <div class="jexp-top"><span>Closed ${shortDate(j.deadline)}</span><span>${j.region === 'ug' ? 'UG' : 'Foreign'}${j.stage === 'applying' ? ' &middot; You had started' : ''}</span></div>
+    <div><h4>${esc(j.title)}</h4>${where ? `<small>${where}</small>` : ''}</div>
+    ${sum ? `<p>${esc(sum)}</p>` : ''}
+    ${state.jobEdit === j.id ? jobForm(j.region, j) : ''}
+    <div class="ti-actions">${link ? `<a class="small btnlink" href="${link}" target="_blank" rel="noopener noreferrer">Open advert</a>` : ''}
+      <button class="small" type="button" data-act="job-edit" data-id="${j.id}">${state.jobEdit === j.id ? 'Cancel' : 'Edit'}</button></div></article>`;
+}
+function expiredSection() {
+  const ug = expiredOf('ug'), fo = expiredOf('foreign'), all = [...ug, ...fo].sort((x, y) => String(y.deadline).localeCompare(String(x.deadline)));
+  const f = (state.jobFilter || {}).expired || 'all', list = f === 'ug' ? ug : f === 'foreign' ? fo : all;
+  return `<section class="tracker jobs">
+    <div class="tr-head"><div class="eyebrow">Parked</div><h3>Expired opportunities</h3><p>Posts move here on their own the day after the deadline, if you had not applied. If a deadline is extended, edit the date and the post goes back to its tab.</p></div>
+    <nav class="jpipe jexp-nav" aria-label="Filter expired posts">${[['all', 'All', all], ['ug', 'UG', ug], ['foreign', 'Foreign', fo]].map(([k, l, x]) => `<button type="button" class="${f === k ? 'on' : ''}" data-act="job-filter" data-f="${k}" aria-pressed="${f === k}"><b>${x.length}</b><span>${l}</span></button>`).join('')}</nav>
+    ${list.length ? `<div class="tr-grid">${list.map(expiredRow).join('')}</div>` : '<p class="tr-empty">Nothing has expired here.</p>'}
   </section>`;
 }
 function jobsTeaser(a) {
